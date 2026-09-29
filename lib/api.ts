@@ -666,6 +666,17 @@ export type VoiceCreate = {
 
 export type VoiceResult = { logs: VoiceLog[]; creates: VoiceCreate[]; unparsed: string[] };
 
+// Voice check-in — mirrors server-griittt src/services/voiceAgent.ts
+export type VoiceChatMsg = { role: 'assistant' | 'user'; text: string };
+export type VoiceTurnResult = VoiceResult & {
+  /** What to say out loud next. */
+  say: string;
+  /** Conversation over → show the review screen. */
+  done: boolean;
+  /** Task ids this turn covered (logged, or answered-but-unloggable). Send back as collected.taskIds. */
+  covered: string[];
+};
+
 export const ai = {
   foodCoach: (token: string, data: { dailyLogs: Array<{ date: string; calories: number; protein: number; carbs: number; fats: number }>; calorieGoal: number; proteinGoal: number }) =>
     request<{ tips: string[] }>('/ai/food-coach', { method: 'POST', body: JSON.stringify(data) }, token),
@@ -673,9 +684,21 @@ export const ai = {
   workout: (token: string, data: { levelName: string; levelIndex: number; totalXP: number; workoutDaysPerWeek: number; recentSessions: Array<{ date: string; completedWeight: number; totalWeight: number; effort: number }> }) =>
     request<{ plan: Array<{ day: string; focus: string; exercises: string[] }> }>('/ai/workout', { method: 'POST', body: JSON.stringify(data) }, token),
 
-  /** Parse a spoken transcript. Writes nothing — see VoiceSheet for the confirm step. */
+  /** Parse a spoken transcript. Writes nothing — see components/voice/Review.tsx for the confirm step. */
   voice: (token: string, transcript: string, date: string) =>
     request<VoiceResult>('/ai/voice', { method: 'POST', body: JSON.stringify({ transcript, date }) }, token),
+
+  /**
+   * One turn of the spoken check-in. Stateless server-side: send the whole
+   * conversation each time. Empty `messages` returns the opening line (no model
+   * call). Writes nothing — see components/voice/Review.tsx for the confirm step.
+   */
+  voiceTurn: (token: string, data: {
+    date: string;
+    messages: VoiceChatMsg[];
+    collected: { taskIds: string[]; createNames: string[]; pending: number };
+  }) =>
+    request<VoiceTurnResult>('/ai/voice/turn', { method: 'POST', body: JSON.stringify(data) }, token),
 
   snapTrack: (token: string, imageBase64: string) =>
     request<{ name: string; calories: number; protein: number; carbs: number; fats: number; servingNote: string }>(

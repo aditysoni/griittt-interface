@@ -26,7 +26,8 @@ import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
-import { VoiceSheet, isVoiceAvailable } from '../../components/VoiceSheet';
+import { VoiceChat } from '../../components/voice/VoiceChat';
+import { isVoiceAvailable } from '../../components/voice/speech';
 
 // Evaluated once: false in every build without GRITTT_VOICE=1 (see app.config.js).
 const VOICE = isVoiceAvailable();
@@ -550,14 +551,14 @@ export default function HabitsScreen() {
           disc. Lime is also the right call on its own terms: this is the screen's
           primary action, and accent is the token for exactly that. */}
       <View style={s.fabRow} pointerEvents="box-none">
-        {/* Voice: log today or add habits by speaking. Today only — logging is
-            disabled on past days everywhere else on this screen too. */}
+        {/* Voice check-in: the coach asks, you answer out loud. Today only —
+            logging is disabled on past days everywhere else on this screen too. */}
         {VOICE && isToday && (
           <TouchableOpacity
             style={[s.fabMic, { backgroundColor: theme.card, borderColor: theme.accent + '66' }]}
             onPress={() => setShowVoice(true)}
             activeOpacity={0.85}
-            accessibilityLabel="Log or add habits by voice"
+            accessibilityLabel="Start a voice check-in"
           >
             <Ionicons name="mic" size={22} color={theme.accent} />
           </TouchableOpacity>
@@ -575,14 +576,13 @@ export default function HabitsScreen() {
       </View>
 
       {VOICE && token && (
-        <VoiceSheet
+        <VoiceChat
           visible={showVoice}
           token={token}
           date={selectedDate}
           theme={theme}
           onClose={() => setShowVoice(false)}
           onApplied={() => { justCompleted.current = true; load(selectedDate); }}
-          onManual={() => { setNewType(activeTab); setShowAdd(true); }}
         />
       )}
 
