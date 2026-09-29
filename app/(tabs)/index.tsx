@@ -26,6 +26,10 @@ import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
+import { VoiceSheet, isVoiceAvailable } from '../../components/VoiceSheet';
+
+// Evaluated once: false in every build without GRITTT_VOICE=1 (see app.config.js).
+const VOICE = isVoiceAvailable();
 
 type HabitType = 'build' | 'control';
 type TimeSlot  = 'morning' | 'afternoon' | 'evening' | 'night' | 'allday';
@@ -103,6 +107,7 @@ export default function HabitsScreen() {
   const [newDays, setNewDays]           = useState<number[]>([0,1,2,3,4,5,6]);
   const [adding, setAdding]             = useState(false);
   const [detailHabit, setDetailHabit]   = useState<HabitWithStatus | null>(null);
+  const [showVoice, setShowVoice]       = useState(false);
 
   // Control habit Y-pressed tracking (local — lost on refresh, persists during session)
   const [yPressedIds, setYPressedIds]   = useState<Set<string>>(new Set());
@@ -544,16 +549,42 @@ export default function HabitsScreen() {
           a hardcoded #FFFFFF glyph, which in dark mode is a white plus on a cream
           disc. Lime is also the right call on its own terms: this is the screen's
           primary action, and accent is the token for exactly that. */}
-      <TouchableOpacity
-        style={[s.fab, { backgroundColor: theme.accent }]}
-        // Default the sheet to the tab being viewed. It used to always open on
-        // 'build', so adding from the Control tab silently filed the habit under
-        // Build unless you noticed the type picker.
-        onPress={() => { setNewType(activeTab); setShowAdd(true); }}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="add" size={28} color={theme.accentText} />
-      </TouchableOpacity>
+      <View style={s.fabRow} pointerEvents="box-none">
+        {/* Voice: log today or add habits by speaking. Today only — logging is
+            disabled on past days everywhere else on this screen too. */}
+        {VOICE && isToday && (
+          <TouchableOpacity
+            style={[s.fabMic, { backgroundColor: theme.card, borderColor: theme.accent + '66' }]}
+            onPress={() => setShowVoice(true)}
+            activeOpacity={0.85}
+            accessibilityLabel="Log or add habits by voice"
+          >
+            <Ionicons name="mic" size={22} color={theme.accent} />
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          style={[s.fab, { backgroundColor: theme.accent }]}
+          // Default the sheet to the tab being viewed. It used to always open on
+          // 'build', so adding from the Control tab silently filed the habit under
+          // Build unless you noticed the type picker.
+          onPress={() => { setNewType(activeTab); setShowAdd(true); }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={28} color={theme.accentText} />
+        </TouchableOpacity>
+      </View>
+
+      {VOICE && token && (
+        <VoiceSheet
+          visible={showVoice}
+          token={token}
+          date={selectedDate}
+          theme={theme}
+          onClose={() => setShowVoice(false)}
+          onApplied={() => { justCompleted.current = true; load(selectedDate); }}
+          onManual={() => { setNewType(activeTab); setShowAdd(true); }}
+        />
+      )}
 
       {/* Add Habit Modal */}
       <Modal visible={showAdd} animationType="slide" presentationStyle="pageSheet">
@@ -1458,7 +1489,9 @@ const s = StyleSheet.create({
   statLeft:      { fontSize: 10, letterSpacing: 2 },
   statRight:     { fontSize: 10, letterSpacing: 2 },
 
-  fab:           { position: 'absolute', bottom: 20, alignSelf: 'center', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
+  fabRow:        { position: 'absolute', bottom: 20, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 },
+  fabMic:        { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 8 },
+  fab:           { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 12 },
   sectionTitle:  { fontSize: 9, letterSpacing: 3 },
   sectionCount:  { fontSize: 9 },

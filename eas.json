@@ -10,6 +10,14 @@
       "android": { "buildType": "apk" },
       "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online" }
     },
+    "development-voice": {
+      "extends": "development",
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1" }
+    },
+    "preview-voice": {
+      "extends": "preview",
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1" }
+    },
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },

@@ -635,12 +635,47 @@ export const fuel = {
 };
 
 // AI
+// Voice input — mirrors server-griittt src/services/voiceParse.ts
+export type VoiceLog = {
+  taskId: string;
+  name: string;
+  kind: 'build' | 'control';
+  /** done = BUILD completed. resisted / slipped = CONTROL avoided / given in to. */
+  outcome: 'done' | 'resisted' | 'slipped';
+  count: number | null;
+  trackCount: boolean;
+  countUnit: string | null;
+  quote: string;
+  confidence: number;
+};
+
+export type VoiceCreate = {
+  name: string;
+  kind: 'build' | 'control';
+  score: number;
+  /** 0=Mon … 6=Sun */
+  days: number[];
+  trackCount: boolean;
+  countUnit: string | null;
+  targetCount: number | null;
+  whyStarted: string | null;
+  tinyVersion: string | null;
+  matchedPreset: string | null;
+  confidence: number;
+};
+
+export type VoiceResult = { logs: VoiceLog[]; creates: VoiceCreate[]; unparsed: string[] };
+
 export const ai = {
   foodCoach: (token: string, data: { dailyLogs: Array<{ date: string; calories: number; protein: number; carbs: number; fats: number }>; calorieGoal: number; proteinGoal: number }) =>
     request<{ tips: string[] }>('/ai/food-coach', { method: 'POST', body: JSON.stringify(data) }, token),
 
   workout: (token: string, data: { levelName: string; levelIndex: number; totalXP: number; workoutDaysPerWeek: number; recentSessions: Array<{ date: string; completedWeight: number; totalWeight: number; effort: number }> }) =>
     request<{ plan: Array<{ day: string; focus: string; exercises: string[] }> }>('/ai/workout', { method: 'POST', body: JSON.stringify(data) }, token),
+
+  /** Parse a spoken transcript. Writes nothing — see VoiceSheet for the confirm step. */
+  voice: (token: string, transcript: string, date: string) =>
+    request<VoiceResult>('/ai/voice', { method: 'POST', body: JSON.stringify({ transcript, date }) }, token),
 
   snapTrack: (token: string, imageBase64: string) =>
     request<{ name: string; calories: number; protein: number; carbs: number; fats: number; servingNote: string }>(
