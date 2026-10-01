@@ -16,9 +16,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ai, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
+import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
-import { recognition, tts, VOICE_LANG } from './speech';
+import { CoachAudio, playCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
 
 // The voice check-in: the app asks, you answer out loud, your day fills in.
@@ -38,6 +38,13 @@ type Phase = 'starting' | 'speaking' | 'listening' | 'thinking' | 'idle' | 'revi
 /** How long a pause ends your answer. Android's default cuts people off mid-thought. */
 const SILENCE_MS = 1800;
 const REPROMPT = "I didn't catch that. Go ahead.";
+
+/**
+ * How to fetch the coach's natural voice. Android streams it (ExoPlayer plays an
+ * MP3 as it arrives, ~1s to first sound); iOS takes the whole file, since AVPlayer
+ * is less dependable with a stream of unknown length. See components/voice/speech.ts.
+ */
+const AUDIO_MODE: 'stream' | 'inline' = Platform.OS === 'android' ? 'stream' : 'inline';
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -83,6 +90,10 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   // next step and open the mic. Skipping wants that; FINISH, close and a typed
   // answer don't. Bumping this cancels a speech's continuation outright.
   const speechGen = useRef(0);
+  /** Stops the natural-voice player, when one is playing. */
+  const stopNatural = useRef<(() => void) | null>(null);
+  /** Set once a turn returns natural-voice audio — only then is it worth trying for app-spoken lines. */
+  const naturalWorks = useRef(false);
   const lang = useRef<string | undefined>(VOICE_LANG);
   const scroll = useRef<ScrollView>(null);
 
@@ -96,27 +107,62 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
 
   // ── Speaking ───────────────────────────────────────────────────────────────
 
-  function speak(text: string, s: number, then: () => void) {
+  /**
+   * Say a line, then run `then`. With `media`, the natural voice plays; if it
+   * fails or doesn't start in time, the SAME line is spoken by the device voice —
+   * a bad network costs a nicer voice for one line, never the conversation.
+   */
+  function speak(text: string, s: number, then: () => void, media?: CoachAudio | null) {
     setPhase('speaking');
     const gen = ++speechGen.current;
     let finished = false;
+    const live = () => s === session.current && gen === speechGen.current;
     const fin = () => {
-      if (finished || s !== session.current || gen !== speechGen.current) return;
+      if (finished || !live()) return;
       finished = true;
       speechDone.current = null;
       then();
     };
     speechDone.current = fin;
-    if (!speakerOnRef.current || !tts) { fin(); return; }
-    try {
-      tts.speak(text, { language: VOICE_LANG, rate: 1.0, onDone: fin, onStopped: fin, onError: fin });
-    } catch { fin(); }
+    if (!speakerOnRef.current) { fin(); return; }
+
+    const deviceVoice = () => {
+      if (!live()) return;
+      if (!tts) { fin(); return; }
+      try {
+        tts.speak(text, { language: VOICE_LANG, rate: 1.0, onDone: fin, onStopped: fin, onError: fin });
+      } catch { fin(); }
+    };
+
+    if (media) {
+      stopNatural.current = playCoachAudio(media, {
+        onDone: () => { stopNatural.current = null; fin(); },
+        onFail: () => { stopNatural.current = null; deviceVoice(); },
+      });
+    } else {
+      deviceVoice();
+    }
+  }
+
+  function stopVoices() {
+    stopNatural.current?.();
+    stopNatural.current = null;
+    try { tts?.stop(); } catch {}
   }
 
   /** Cut the coach off and move on. onStopped isn't reliable on every Android build, so finish directly. */
   function skipSpeech() {
-    try { tts?.stop(); } catch {}
+    stopVoices();
     speechDone.current?.();
+  }
+
+  const authHeaders = () => ({ Authorization: `Bearer ${token}` });
+
+  /** The natural-voice audio a turn came back with, if any. */
+  function mediaFor(r: VoiceTurnResult): CoachAudio | null {
+    if (r.audioUrl) return { url: `${API_BASE}${r.audioUrl}`, headers: authHeaders() };
+    if (r.audio) return { base64: r.audio };
+    return null;
   }
 
   // ── Listening ──────────────────────────────────────────────────────────────
@@ -154,7 +200,14 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     silences.current += 1;
     // Once, the coach nudges and listens again (no model call). After that it waits
     // for a tap — an open mic looping forever is a battery drain and a privacy smell.
-    if (silences.current === 1) speak(REPROMPT, s, () => listen(s));
+    if (silences.current === 1) {
+      // Natural voice only once it's proven to work this session; otherwise a server
+      // with TTS off would cost the full start-timeout before the device voice kicks in.
+      const media = naturalWorks.current
+        ? { url: `${API_BASE}/ai/voice/audio/fixed/reprompt`, headers: authHeaders() }
+        : null;
+      speak(REPROMPT, s, () => listen(s), media);
+    }
     else setPhase('idle');
   }
 
@@ -240,11 +293,14 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
           createNames: [...createKeys.current.values()],
           pending: logKeys.current.size + createKeys.current.size,
         },
+        audio: AUDIO_MODE,
       });
       if (s !== session.current) return;
       merge(r);
       pushMessage({ role: 'assistant', text: r.say });
-      speak(r.say, s, () => (r.done ? toReview(true) : listen(s)));
+      const media = mediaFor(r);
+      if (media) naturalWorks.current = true;
+      speak(r.say, s, () => (r.done ? toReview(true) : listen(s)), media);
     } catch (err: any) {
       if (s !== session.current) return;
       if (err?.status === 429) {
@@ -281,7 +337,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   function cancelSpeech() {
     speechGen.current++;
     speechDone.current = null;
-    try { tts?.stop(); } catch {}
+    stopVoices();
   }
 
   function stopAudio() {
@@ -294,6 +350,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     covered.current = new Set(); logKeys.current = new Set(); createKeys.current = new Map();
     finalText.current = ''; partialRef.current = ''; setPartial('');
     silences.current = 0; heard.current = false; lang.current = VOICE_LANG;
+    naturalWorks.current = false;
     setLogs([]); setCreates([]); setUnparsed([]);
     setNotice(null); setCanRetry(false); setTyped(''); setTyping(false); setEnded(false);
   }

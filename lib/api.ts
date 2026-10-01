@@ -1,4 +1,6 @@
 const BASE_URL = `${process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001'}/api`;
+/** For things that fetch from the API outside `request` — e.g. an audio player streaming a URL. */
+export const API_BASE = BASE_URL;
 
 export type MacroTargets = { calories: number; protein: number; fat: number; carbs: number };
 
@@ -675,6 +677,10 @@ export type VoiceTurnResult = VoiceResult & {
   done: boolean;
   /** Task ids this turn covered (logged, or answered-but-unloggable). Send back as collected.taskIds. */
   covered: string[];
+  /** Natural-voice audio for `say`, when requested and available. Path under API_BASE. */
+  audioUrl?: string;
+  /** Natural-voice audio for `say` as a base64 MP3 (audio: 'inline'). */
+  audio?: string;
 };
 
 export const ai = {
@@ -697,6 +703,8 @@ export const ai = {
     date: string;
     messages: VoiceChatMsg[];
     collected: { taskIds: string[]; createNames: string[]; pending: number };
+    /** 'stream' → audioUrl, 'inline' → audio. Omit for the device voice only. */
+    audio?: 'stream' | 'inline';
   }) =>
     request<VoiceTurnResult>('/ai/voice/turn', { method: 'POST', body: JSON.stringify(data) }, token),
 
