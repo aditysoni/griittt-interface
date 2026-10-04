@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
-import { CoachAudio, playCoachAudio, recognition, tts, VOICE_LANG } from './speech';
+import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
 
 // The voice check-in: the app asks, you answer out loud, your day fills in.
@@ -40,11 +40,15 @@ const SILENCE_MS = 1800;
 const REPROMPT = "I didn't catch that. Go ahead.";
 
 /**
- * How to fetch the coach's natural voice. Android streams it (ExoPlayer plays an
- * MP3 as it arrives, ~1s to first sound); iOS takes the whole file, since AVPlayer
- * is less dependable with a stream of unknown length. See components/voice/speech.ts.
+ * How to fetch the coach's natural voice. Android takes 'segments': the reaction and
+ * the next line as separate streamed clips, the reaction's audio already being
+ * generated while the model finishes writing. iOS takes the whole file inline, since
+ * AVPlayer is less dependable with a stream of unknown length. See speech.ts.
  */
-const AUDIO_MODE: 'stream' | 'inline' = Platform.OS === 'android' ? 'stream' : 'inline';
+const AUDIO_MODE: 'segments' | 'inline' = Platform.OS === 'android' ? 'segments' : 'inline';
+
+/** One piece of a coach line: its text, and natural-voice audio for it if there is any. */
+type Part = { text: string; media?: CoachAudio | null };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -67,6 +71,8 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const [typed, setTyped] = useState('');
   const [speakerOn, setSpeakerOn] = useState(true);
   const [ended, setEnded] = useState(false);
+  /** The coach's reply has arrived but its voice hasn't started — show typing dots. */
+  const [awaitingVoice, setAwaitingVoice] = useState(false);
   const [logs, setLogs] = useState<LogDraft[]>([]);
   const [creates, setCreates] = useState<CreateDraft[]>([]);
   const [unparsed, setUnparsed] = useState<string[]>([]);
@@ -85,7 +91,8 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const silences = useRef(0);
   const micOk = useRef(false);
   const speakerOnRef = useRef(true);
-  const speechDone = useRef<(() => void) | null>(null);
+  /** Finishes the current line and moves on. `force` bypasses the cancelled-line check — see skipSpeech. */
+  const speechDone = useRef<((force?: boolean) => void) | null>(null);
   // Stopping the voice fires its onStopped callback, which would carry on to the
   // next step and open the mic. Skipping wants that; FINISH, close and a typed
   // answer don't. Bumping this cancels a speech's continuation outright.
@@ -94,6 +101,13 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const stopNatural = useRef<(() => void) | null>(null);
   /** Set once a turn returns natural-voice audio — only then is it worth trying for app-spoken lines. */
   const naturalWorks = useRef(false);
+  /**
+   * Shows the coach's pending line in the thread. Normally fired when its voice
+   * starts; also forced on cancel, because the server needs every line it said in
+   * the transcript — a typed reply arriving before the line was shown would
+   * otherwise send the conversation without the question it answers.
+   */
+  const pendingReveal = useRef<(() => void) | null>(null);
   const lang = useRef<string | undefined>(VOICE_LANG);
   const scroll = useRef<ScrollView>(null);
 
@@ -108,40 +122,82 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   // ── Speaking ───────────────────────────────────────────────────────────────
 
   /**
-   * Say a line, then run `then`. With `media`, the natural voice plays; if it
-   * fails or doesn't start in time, the SAME line is spoken by the device voice —
-   * a bad network costs a nicer voice for one line, never the conversation.
+   * Say a coach line — one or more parts, in order — then run `then`.
+   *
+   * Each part with media plays in the natural voice; while it plays, the next part
+   * is already loading, so the reaction runs straight into the question. A part
+   * whose audio fails or doesn't start in time is spoken by the device voice and
+   * the line carries on: a bad network costs a nicer voice, never the conversation.
+   *
+   * `onStart` fires once, when sound actually begins (or immediately when muted, or
+   * when the line is skipped/finished first). The caller shows the coach's text then,
+   * so the words never appear on screen ahead of the voice.
    */
-  function speak(text: string, s: number, then: () => void, media?: CoachAudio | null) {
+  function speak(parts: Part[], s: number, then: () => void, onStart?: () => void) {
     setPhase('speaking');
     const gen = ++speechGen.current;
     let finished = false;
+    let started = false;
     const live = () => s === session.current && gen === speechGen.current;
-    const fin = () => {
-      if (finished || !live()) return;
+    const begin = () => { if (started) return; started = true; onStart?.(); };
+    const fin = (force = false) => {
+      if (finished || (!force && !live())) return;
       finished = true;
       speechDone.current = null;
+      begin();
       then();
     };
     speechDone.current = fin;
-    if (!speakerOnRef.current) { fin(); return; }
+    if (!speakerOnRef.current || parts.length === 0) { fin(); return; }
 
-    const deviceVoice = () => {
-      if (!live()) return;
-      if (!tts) { fin(); return; }
+    let current: CoachClip | null = null;
+    let next: { i: number; clip: CoachClip } | null = null;
+    stopNatural.current = () => { current?.stop(); next?.clip.stop(); current = null; next = null; };
+
+    const deviceSay = (i: number) => {
+      if (finished || !live()) return;
+      if (!tts) { begin(); playPart(i + 1); return; }
       try {
-        tts.speak(text, { language: VOICE_LANG, rate: 1.0, onDone: fin, onStopped: fin, onError: fin });
-      } catch { fin(); }
+        tts.speak(parts[i].text, {
+          language: VOICE_LANG, rate: 1.0,
+          onStart: begin,
+          onDone: () => playPart(i + 1),
+          onStopped: () => playPart(i + 1), // a skip/cancel already settled things; playPart bails
+          onError: () => playPart(i + 1),
+        });
+      } catch { playPart(i + 1); }
     };
 
-    if (media) {
-      stopNatural.current = playCoachAudio(media, {
-        onDone: () => { stopNatural.current = null; fin(); },
-        onFail: () => { stopNatural.current = null; deviceVoice(); },
+    const load = (i: number): CoachClip | null => {
+      const media = parts[i]?.media;
+      if (!media) return null;
+      return loadCoachAudio(media, {
+        onStart: () => {
+          begin();
+          // Start buffering the next part now, while this one is talking.
+          if (!next && parts[i + 1]?.media) { const clip = load(i + 1); if (clip) next = { i: i + 1, clip }; }
+        },
+        onDone: () => { current = null; playPart(i + 1); },
+        onFail: () => { current = null; deviceSay(i); },
       });
-    } else {
-      deviceVoice();
+    };
+
+    function playPart(i: number) {
+      if (finished || !live()) return;
+      if (i >= parts.length) { fin(); return; }
+      if (!parts[i].media) { deviceSay(i); return; }
+      const pre = next && next.i === i ? next.clip : null;
+      if (pre) next = null;
+      current = pre ?? load(i);
+      if (current) current.play(); else deviceSay(i);
     }
+
+    playPart(0);
+  }
+
+  /** A single line — the app's own fixed lines use this. */
+  function speakLine(text: string, s: number, then: () => void, media?: CoachAudio | null) {
+    speak([{ text, media }], s, then);
   }
 
   function stopVoices() {
@@ -150,19 +206,31 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     try { tts?.stop(); } catch {}
   }
 
-  /** Cut the coach off and move on. onStopped isn't reliable on every Android build, so finish directly. */
+  /**
+   * Cut the coach off and move on. Order matters: stopping a voice can fire its
+   * onStopped synchronously, which would start the NEXT part (and then open the mic
+   * while the coach is still talking). So this line's own callbacks are cancelled
+   * first, and only then does it deliberately finish. onStopped isn't reliable on
+   * every Android build anyway, so finishing directly is needed regardless.
+   */
   function skipSpeech() {
+    const finish = speechDone.current;
+    speechDone.current = null;
+    speechGen.current++;
     stopVoices();
-    speechDone.current?.();
+    finish?.(true);
   }
 
   const authHeaders = () => ({ Authorization: `Bearer ${token}` });
 
-  /** The natural-voice audio a turn came back with, if any. */
-  function mediaFor(r: VoiceTurnResult): CoachAudio | null {
-    if (r.audioUrl) return { url: `${API_BASE}${r.audioUrl}`, headers: authHeaders() };
-    if (r.audio) return { base64: r.audio };
-    return null;
+  /** A turn's line as playable parts, with whatever natural-voice audio came back. */
+  function partsFor(r: VoiceTurnResult): Part[] {
+    if (r.audioSegments?.length) {
+      return r.audioSegments.map(p => ({ text: p.text, media: { url: `${API_BASE}${p.url}`, headers: authHeaders() } }));
+    }
+    if (r.audioUrl) return [{ text: r.say, media: { url: `${API_BASE}${r.audioUrl}`, headers: authHeaders() } }];
+    if (r.audio) return [{ text: r.say, media: { base64: r.audio } }];
+    return [{ text: r.say }];
   }
 
   // ── Listening ──────────────────────────────────────────────────────────────
@@ -206,7 +274,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
       const media = naturalWorks.current
         ? { url: `${API_BASE}/ai/voice/audio/fixed/reprompt`, headers: authHeaders() }
         : null;
-      speak(REPROMPT, s, () => listen(s), media);
+      speakLine(REPROMPT, s, () => listen(s), media);
     }
     else setPhase('idle');
   }
@@ -297,10 +365,21 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
       });
       if (s !== session.current) return;
       merge(r);
-      pushMessage({ role: 'assistant', text: r.say });
-      const media = mediaFor(r);
-      if (media) naturalWorks.current = true;
-      speak(r.say, s, () => (r.done ? toReview(true) : listen(s)), media);
+      const parts = partsFor(r);
+      if (parts.some(p => p.media)) naturalWorks.current = true;
+      // The coach's words appear when its voice starts, not before — the text landing
+      // first and the voice a beat later reads as lag. Typing dots cover the gap.
+      let revealed = false;
+      const reveal = () => {
+        if (revealed) return;
+        revealed = true;
+        pendingReveal.current = null;
+        setAwaitingVoice(false);
+        pushMessage({ role: 'assistant', text: r.say });
+      };
+      pendingReveal.current = reveal;
+      setAwaitingVoice(true);
+      speak(parts, s, () => (r.done ? toReview(true) : listen(s)), reveal);
     } catch (err: any) {
       if (s !== session.current) return;
       if (err?.status === 429) {
@@ -335,6 +414,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
 
   /** Stop talking and do NOT continue to the next step. */
   function cancelSpeech() {
+    pendingReveal.current?.(); // the line stays in the transcript even if never voiced
     speechGen.current++;
     speechDone.current = null;
     stopVoices();
@@ -453,7 +533,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
             >
               {messages.map((m, i) => <Bubble key={i} msg={m} theme={theme} />)}
               {phase === 'listening' && !!partial && <Bubble msg={{ role: 'user', text: partial }} theme={theme} live />}
-              {(phase === 'thinking' || phase === 'starting') && (
+              {(phase === 'thinking' || phase === 'starting' || awaitingVoice) && (
                 <View style={[c.bubble, c.coach, { backgroundColor: theme.card, borderColor: theme.border }]}>
                   <ActivityIndicator size="small" color={theme.textSecondary} />
                 </View>

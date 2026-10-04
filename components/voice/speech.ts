@@ -55,17 +55,32 @@ function ensureAudioMode() {
   setAudioModeAsync({ playsInSilentMode: true } as any).catch(() => {});
 }
 
+export type CoachClip = {
+  /** Start playback. The start watchdog is armed here, not at load. */
+  play: () => void;
+  /** End silently — fires none of the callbacks. */
+  stop: () => void;
+};
+
 /**
- * Play coach audio. Exactly one of onDone / onFail fires, once. Returns a stop
- * function that ends playback silently (fires neither) — callers decide what a
- * stop means.
+ * Load coach audio WITHOUT playing it. The player starts fetching and buffering at
+ * once, so a clip loaded while the previous one is still talking can start the
+ * instant it's played — that's how the reaction and the next line join up without
+ * a gap.
+ *
+ * After play(): onStart fires once, when sound actually begins; then exactly one of
+ * onDone / onFail. A failure while preloading is held and reported on play(), so
+ * the caller only ever hears about the clip it's actually trying to play.
  */
-export function playCoachAudio(
+export function loadCoachAudio(
   src: CoachAudio,
-  { onDone, onFail }: { onDone: () => void; onFail: () => void },
-): () => void {
+  { onStart, onDone, onFail }: { onStart?: () => void; onDone: () => void; onFail: () => void },
+): CoachClip {
+  let playing = false;   // play() has been called
+  let started = false;   // sound has begun
   let settled = false;
-  let started = false;
+  let heldFailure = false;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
   let file: File | null = null;
   let player: ReturnType<typeof createAudioPlayer> | null = null;
   let sub: { remove: () => void } | null = null;
@@ -84,7 +99,7 @@ export function playCoachAudio(
     cleanup();
     cb();
   };
-  const watchdog = setTimeout(() => { if (!started) settle(onFail); }, START_TIMEOUT_MS);
+  const fail = () => { if (playing) settle(onFail); else heldFailure = true; };
 
   try {
     ensureAudioMode();
@@ -98,17 +113,36 @@ export function playCoachAudio(
     }
     player = createAudioPlayer(source);
     sub = player.addListener('playbackStatusUpdate', status => {
-      if (/fail|error/i.test(status.playbackState ?? '')) { settle(onFail); return; }
-      if (status.playing) started = true;
+      if (/fail|error/i.test(status.playbackState ?? '')) { fail(); return; }
+      if (!playing) return;
+      if (status.playing && !started) { started = true; onStart?.(); }
       if (status.didJustFinish) settle(onDone);
     });
-    player.play();
   } catch {
-    // Settle on the next tick so the caller's synchronous setup finishes first.
-    setTimeout(() => settle(onFail), 0);
+    heldFailure = true;
   }
 
-  return () => { settled = true; cleanup(); };
+  return {
+    play() {
+      if (playing || settled) return;
+      playing = true;
+      // Next tick, so the caller's synchronous bookkeeping finishes first.
+      if (heldFailure || !player) { setTimeout(() => settle(onFail), 0); return; }
+      watchdog = setTimeout(() => { if (!started) settle(onFail); }, START_TIMEOUT_MS);
+      try { player.play(); } catch { setTimeout(() => settle(onFail), 0); }
+    },
+    stop() { settled = true; cleanup(); },
+  };
+}
+
+/** Load and play in one go. Returns the silent stop function. */
+export function playCoachAudio(
+  src: CoachAudio,
+  cbs: { onStart?: () => void; onDone: () => void; onFail: () => void },
+): () => void {
+  const clip = loadCoachAudio(src, cbs);
+  clip.play();
+  return clip.stop;
 }
 
 /** False → don't render the mic at all, rather than a button that errors. */

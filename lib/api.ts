@@ -681,6 +681,12 @@ export type VoiceTurnResult = VoiceResult & {
   audioUrl?: string;
   /** Natural-voice audio for `say` as a base64 MP3 (audio: 'inline'). */
   audio?: string;
+  /**
+   * audio: 'segments' — `say` as ordered pieces (the reaction, then the next line),
+   * each a clip path under API_BASE. Play in order; the reaction's audio is already
+   * generating before this response arrives.
+   */
+  audioSegments?: Array<{ text: string; url: string }>;
 };
 
 export const ai = {
@@ -703,8 +709,8 @@ export const ai = {
     date: string;
     messages: VoiceChatMsg[];
     collected: { taskIds: string[]; createNames: string[]; pending: number };
-    /** 'stream' → audioUrl, 'inline' → audio. Omit for the device voice only. */
-    audio?: 'stream' | 'inline';
+    /** 'segments' → audioSegments, 'stream' → audioUrl, 'inline' → audio. Omit for the device voice only. */
+    audio?: 'segments' | 'stream' | 'inline';
   }) =>
     request<VoiceTurnResult>('/ai/voice/turn', { method: 'POST', body: JSON.stringify(data) }, token),
 
