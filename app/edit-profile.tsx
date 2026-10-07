@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Platform, ScrollView,
+  Alert, Platform, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { useTheme } from '../components/ThemeContext';
 import { useAuth } from '../lib/auth';
 import { askPermission, diagnoseReminders, openSystemSettings, permissionState, sendTestReminder } from '../lib/reminders';
 import { slotLabel } from '../lib/useReminders';
+import { KeyboardAvoider } from '../components/KeyboardAvoider';
 
 type Priority = 'disc' | 'fuel' | 'phys';
 type Nudge    = 'morning' | 'midday' | 'evening' | 'before_bed';
@@ -166,7 +167,7 @@ export default function EditProfileScreen() {
           <View style={{ width: 24 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoider style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
 
@@ -231,7 +232,7 @@ export default function EditProfileScreen() {
               Signed in as {user?.email}
             </Text>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </SafeAreaView>
     </DarkBackground>
   );

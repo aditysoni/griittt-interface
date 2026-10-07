@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Dimensions,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   RefreshControl,
@@ -26,6 +25,7 @@ import { ChallengeCover, motifFor } from '../../components/ChallengeCover';
 import { Medal } from '../../components/art/Medal';
 import { tierForDays, useShareCard } from '../../components/ShareCard';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 // ── Theme rows ────────────────────────────────────────────────────────────────
 // Each row aggregates several legacy domain keys so existing challenge data
@@ -493,10 +493,8 @@ export default function ChallengesScreen() {
 
       {/* Create Modal */}
       <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet">
-        <KeyboardAvoidingView
-          style={[s.modal, { backgroundColor: theme.bg }]}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <KeyboardAvoider
+          style={[s.modal, { backgroundColor: theme.bg }]}>
           <View style={[s.modalHandle, { backgroundColor: theme.border }]} />
           <View style={[s.modalHeader, { borderBottomColor: theme.border }]}>
             <Text style={[s.modalTitle, { color: theme.text, fontFamily: 'Inter_900Black' }]}>NEW CHALLENGE</Text>
@@ -592,7 +590,7 @@ export default function ChallengesScreen() {
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </Modal>
     </SafeAreaView>
     </DarkBackground>

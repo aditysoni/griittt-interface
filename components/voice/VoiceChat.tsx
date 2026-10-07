@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import type { AppTheme } from '../ThemeContext';
 import { COACH_WARM, CoachEmblem } from './CoachEmblem';
 import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
+import { KeyboardAvoider } from '../KeyboardAvoider';
 
 // The voice check-in: the app asks, you answer out loud, your day fills in.
 //
@@ -549,7 +549,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
             onClose={close}
           />
         ) : (
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <KeyboardAvoider style={{ flex: 1 }}>
             {transcriptOn ? (
               <ScrollView
                 ref={scroll}
@@ -623,7 +623,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
                   onPress={() => setTyping(t => !t)} theme={theme} on={typing} />
               </View>
             </View>
-          </KeyboardAvoidingView>
+          </KeyboardAvoider>
         )}
       </View>
     </Modal>

@@ -4,7 +4,6 @@ import {
   Animated,
   Easing,
   Image,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -19,6 +18,7 @@ import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { PasswordInput } from '../../components/PasswordInput';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /** The real brand mark, from the landing-page lockup. The tile keeps the logo's
  *  own cream in both themes — green-on-cream is the mark, and it's what the app
@@ -142,10 +142,8 @@ export default function LoginScreen() {
 
   return (
     <DarkBackground>
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoider
+        style={s.flex}>
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
           {/* ── Hero ── */}
           <Animated.View style={[s.hero, enter(0)]}>
@@ -260,7 +258,7 @@ export default function LoginScreen() {
             </Link>
           </Animated.View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </DarkBackground>
   );
 }

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text,
+  ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text,
   TextInput, TouchableOpacity, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../components/DarkBackground';
@@ -14,6 +14,7 @@ import { TIERS } from '../components/art/glyphs';
 import { useOpenPlan } from '../components/plans/useOpenPlan';
 import { useAuth } from '../lib/auth';
 import { coach, CoachMessage } from '../lib/api';
+import { KeyboardAvoider } from '../components/KeyboardAvoider';
 
 /**
  * Coach chat: ask about habits, sleep, food, fitness or a goal, get answers that use
@@ -33,6 +34,7 @@ export default function CoachScreen() {
   const { theme } = useTheme();
   const { token } = useAuth();
   const plan = useOpenPlan();
+  const insets = useSafeAreaInsets();
 
   const [messages, setMessages] = useState<Row[] | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -108,7 +110,7 @@ export default function CoachScreen() {
           </TouchableOpacity>
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+        <KeyboardAvoider style={{ flex: 1 }} bottomInset={insets.bottom}>
           {messages === null ? (
             <View style={st.center}><ActivityIndicator color={theme.textSecondary} /></View>
           ) : messages.length === 0 ? (
@@ -164,7 +166,7 @@ export default function CoachScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </SafeAreaView>
     </DarkBackground>
   );

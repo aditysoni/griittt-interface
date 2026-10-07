@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView,
+  ActivityIndicator, Alert, Modal, Platform, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { AppTheme } from '../ThemeContext';
 import { PlanDetail, PlanDraftAction, plans } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { KeyboardAvoider } from '../KeyboardAvoider';
 
 type Suggestion = PlanDraftAction & { duplicateOf: string | null };
 type Pick = { on: boolean; when: 'now' | 'later' };
@@ -96,7 +97,7 @@ export function ImportSheet({ theme, plan, onClose, onDone, initialText }: {
           <Text style={[st.topTitle, { color: theme.text }]}>IMPORT ADVICE</Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={22} color={theme.text} /></TouchableOpacity>
         </View>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoider style={{ flex: 1 }}>
           {stage === 'paste' && (
             <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
               <Text style={[st.h2, { color: theme.text }]}>Paste what ChatGPT or Gemini told you</Text>
@@ -175,7 +176,7 @@ export function ImportSheet({ theme, plan, onClose, onDone, initialText }: {
               </TouchableOpacity>
             </ScrollView>
           )}
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </View>
     </Modal>
   );

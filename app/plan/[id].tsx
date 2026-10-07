@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView,
+  ActivityIndicator, Alert, Modal, Platform, RefreshControl, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { habits, PlanActionKind, PlanActionRow, PlanDetail, plans, today } from 
 import { planEvents } from '../../lib/planEvents';
 import { setPlanHabitsMixed, usePlanHabitsMixed } from '../../lib/planPrefs';
 import { ImportSheet } from '../../components/plans/ImportSheet';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /**
  * A running plan: how much of it was actually followed, today's actions, what
@@ -433,9 +434,9 @@ function Sheet({ theme, title, onClose, children }: { theme: AppTheme; title: st
           <Text style={[st.topTitle, { color: theme.text }]}>{title}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={22} color={theme.text} /></TouchableOpacity>
         </View>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoider style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={[st.body, { gap: 14 }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </View>
     </Modal>
   );

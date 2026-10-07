@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Platform, ScrollView,
+  ActivityIndicator, Alert, Animated, Platform, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { artFor } from '../../components/plans/planArt';
 import { useAuth } from '../../lib/auth';
 import { plans, PlanDraft, PlanDraftAction, PlanIntake } from '../../lib/api';
 import { planEvents } from '../../lib/planEvents';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /**
  * Create a plan: say the goal (or paste advice from another AI app) → a few
@@ -140,7 +141,7 @@ export default function NewPlan() {
           <View style={{ width: 24 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoider style={{ flex: 1 }}>
           {step === 'goal' && (
             <GoalStep theme={theme} goal={goal} setGoal={setGoal} pasteMode={pasteMode} setPasteMode={setPasteMode}
               pasted={pasted} setPasted={setPasted} busy={busy} onNext={toQuestions} />
@@ -156,7 +157,7 @@ export default function NewPlan() {
           {step === 'review' && draft && (
             <ReviewStep theme={theme} draft={draft} setDraft={setDraft} starting={starting} onStart={() => start()} />
           )}
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </SafeAreaView>
     </DarkBackground>
   );

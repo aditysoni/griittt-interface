@@ -3,7 +3,6 @@ import {
   Alert,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { PasswordInput } from '../../components/PasswordInput';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 type Field = 'name' | 'email' | 'password';
 
@@ -104,10 +104,8 @@ export default function SignupScreen() {
 
   return (
     <DarkBackground>
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoider
+        style={s.flex}>
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
           {/* ── Hero ── */}
           <Animated.View style={[s.hero, enter(0)]}>
@@ -203,7 +201,7 @@ export default function SignupScreen() {
             </View>
           </Animated.View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </DarkBackground>
   );
 }
