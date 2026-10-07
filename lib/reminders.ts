@@ -1,6 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { lineFor, SCHEDULE_DAYS, streakLine, Tone } from './reminderCopy';
+import { track } from './analytics';
 
 /**
  * Daily reminders, scheduled on the phone.
@@ -111,6 +112,7 @@ export async function askPermission(): Promise<boolean> {
   try {
     await configure(n); // Android 13 needs a channel to exist before it will prompt
     const p = await n.requestPermissionsAsync();
+    track('reminders_permission', { granted: p.granted });
     return p.granted;
   } catch {
     return false;

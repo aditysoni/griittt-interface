@@ -15,6 +15,7 @@ import { useOpenPlan } from '../components/plans/useOpenPlan';
 import { useAuth } from '../lib/auth';
 import { coach, CoachMessage, CoachThread } from '../lib/api';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
+import { track } from '../lib/analytics';
 
 /**
  * Coach chat: ask about habits, sleep, food, fitness or a goal, get answers that use
@@ -92,6 +93,8 @@ export default function CoachScreen() {
     setSending(true);
     try {
       const r = await coach.send(token, body, threadId);
+      track('coach_message_sent', { new_chat: !threadId, has_plan: !!plan });
+      if (!threadId) track('coach_chat_created');
       // The first message of a new chat creates it; from here on we're in that chat.
       setThreadId(r.thread.id);
       setTitle(r.thread.title);
@@ -136,6 +139,7 @@ export default function CoachScreen() {
   }
 
   function onOffer(m: CoachMessage) {
+    track('coach_offer_tapped', { offer: m.offer });
     if (m.offer === 'make_plan') {
       router.push({ pathname: '/plan/new', params: { goal: m.plan_goal ?? '', advice: m.text, from: 'coach' } } as any);
     } else if (m.offer === 'add_to_plan' && plan) {

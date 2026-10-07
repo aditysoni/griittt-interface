@@ -13,6 +13,7 @@ import { artFor } from '../../components/plans/planArt';
 import { useAuth } from '../../lib/auth';
 import { plans, PlanDraft, PlanDraftAction, PlanIntake } from '../../lib/api';
 import { planEvents } from '../../lib/planEvents';
+import { track } from '../../lib/analytics';
 import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /**
@@ -68,6 +69,7 @@ export default function NewPlan() {
     }
     setBusy(true);
     try {
+      track('plan_intake_started', { source });
       const r = await plans.intake(token, goalText, source !== 'goal' ? pasted.trim() : null);
       setIntake(r);
       setAnswers({});
@@ -90,6 +92,7 @@ export default function NewPlan() {
       });
       setDraft(d);
       setStep('review');
+      track('plan_draft_built', { family: d.goalFamily, actions: d.actions.length, dropped: d.dropped.length });
     } catch (e: any) {
       setStep('questions');
       Alert.alert("Couldn't build the plan", e?.message ?? 'Try again in a moment.');
@@ -108,6 +111,7 @@ export default function NewPlan() {
         actions: draft.actions, replaceExisting,
       });
       planEvents.emit(); // home reloads its habits and plan card
+      track('plan_started', { family: draft.goalFamily, days: draft.durationDays, source, replaced: replaceExisting });
       router.replace('/(tabs)' as any);
     } catch (e: any) {
       setStarting(false);

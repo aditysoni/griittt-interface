@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Slot, useRouter, useSegments } from 'expo-router';
+import { Slot, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -26,6 +26,13 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { ThemeProvider, useTheme } from '../components/ThemeContext';
 import { BootAnimation } from '../components/BootAnimation';
 import { cancelAll as cancelReminders, onReminderTap } from '../lib/reminders';
+import { identify, screen, track } from '../lib/analytics';
+import { initMonitoring, setMonitoringUser } from '../lib/monitoring';
+import { markFirstSeen } from '../lib/review';
+
+// Before anything renders: crash reporting and the first-seen date for review timing.
+initMonitoring();
+markFirstSeen();
 
 function InitialLayout() {
   const { user, isLoading } = useAuth();
@@ -33,6 +40,17 @@ function InitialLayout() {
   const router = useRouter();
   const segments = useSegments();
   const [introPlayed, setIntroPlayed] = useState(false);
+
+  // Analytics and crash reports are tied to the account id only (never name or email).
+  useEffect(() => {
+    if (isLoading) return;
+    if (user) { identify(user.id, { onboarded: !!user.onboardingDone }); setMonitoringUser(user.id); }
+    else setMonitoringUser(null);
+  }, [user?.id, user?.onboardingDone, isLoading]);
+
+  // One screen view per route change: which screens people actually use.
+  const pathname = usePathname();
+  useEffect(() => { if (pathname) screen(pathname); }, [pathname]);
 
   // Signed out: drop this account's reminders so the next person on this phone
   // doesn't get them. (Home schedules them again after the next sign-in.)
@@ -43,7 +61,7 @@ function InitialLayout() {
   // Tapping a reminder opens the home tab, where today's habits are.
   useEffect(() => {
     if (isLoading || !user?.onboardingDone) return;
-    return onReminderTap(() => router.navigate('/(tabs)' as any));
+    return onReminderTap(() => { track('reminder_opened'); router.navigate('/(tabs)' as any); });
   }, [isLoading, user?.onboardingDone]);
 
   useEffect(() => {

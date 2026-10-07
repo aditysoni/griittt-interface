@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { AppTheme } from '../ThemeContext';
 import { PlanDetail, PlanDraftAction, plans } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { track } from '../../lib/analytics';
 import { KeyboardAvoider } from '../KeyboardAvoider';
 
 type Suggestion = PlanDraftAction & { duplicateOf: string | null };
@@ -70,6 +71,7 @@ export function ImportSheet({ theme, plan, onClose, onDone, initialText }: {
         kind: s.kind, name: s.name, whenText: s.whenText, why: s.why, tiny: s.tiny, days: s.days, when: p.when,
       })));
       onDone(r.plan);
+      track('plan_advice_imported', { added: r.placed.length, skipped: r.skipped.length, from_coach: !!initialText });
       const now = r.placed.filter(x => x.now).length;
       const later = r.placed.filter(x => !x.now && x.level > plan.level).length;
       const steps = r.placed.length - now - later; // one-time steps

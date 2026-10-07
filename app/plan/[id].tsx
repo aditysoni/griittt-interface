@@ -16,6 +16,8 @@ import { habits, PlanActionKind, PlanActionRow, PlanDetail, plans, today } from 
 import { planEvents } from '../../lib/planEvents';
 import { setPlanHabitsMixed, usePlanHabitsMixed } from '../../lib/planPrefs';
 import { ImportSheet } from '../../components/plans/ImportSheet';
+import { track } from '../../lib/analytics';
+import { celebrateWin } from '../../lib/review';
 import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /**
@@ -96,13 +98,16 @@ export default function PlanScreen() {
 
   function menu() {
     const buttons: any[] = [];
-    if (plan!.status === 'active') buttons.push({ text: 'Pause plan', onPress: () => run(() => plans.setStatus(token!, plan!.id, 'paused')) });
+    if (plan!.status === 'active') buttons.push({ text: 'Pause plan', onPress: () => { track('plan_paused', { day: plan!.day }); run(() => plans.setStatus(token!, plan!.id, 'paused')); } });
     if (plan!.status === 'paused') buttons.push({ text: 'Resume plan', onPress: () => run(() => plans.setStatus(token!, plan!.id, 'active')) });
     if (open) buttons.push({
       text: 'End plan', style: 'destructive',
       onPress: () => Alert.alert('End this plan?', 'Its habits leave your home screen. Your progress stays in your history.', [
         { text: 'Keep going', style: 'cancel' },
-        { text: 'End plan', style: 'destructive', onPress: () => run(async () => { const p = await plans.setStatus(token!, plan!.id, 'ended'); router.back(); return p; }) },
+        { text: 'End plan', style: 'destructive', onPress: () => run(async () => {
+          track('plan_ended', { day: plan!.day, followed_pct: plan!.adherence.all.rate == null ? null : Math.round(plan!.adherence.all.rate * 100) });
+          const p = await plans.setStatus(token!, plan!.id, 'ended'); router.back(); return p;
+        }) },
       ]),
     });
     buttons.push({ text: 'Close', style: 'cancel' });
@@ -164,7 +169,12 @@ export default function PlanScreen() {
 
           {/* Levels */}
           {open && <LevelCard theme={theme} plan={plan} names={nextLevelNames} busy={busy}
-            onUnlock={() => run(() => plans.levelUp(token!, plan.id))} />}
+            onUnlock={() => run(async () => {
+              const p = await plans.levelUp(token!, plan.id);
+              track('plan_level_up', { level: p.level, family: p.goal_family });
+              celebrateWin('plan_level_up');
+              return p;
+            })} />}
 
           {/* Today */}
           <Section theme={theme} title="TODAY" note={plan.status === 'paused' ? 'Paused — nothing is due.' : 'Tap the circle to log. Tap a name to edit.'}>
@@ -284,6 +294,7 @@ export default function PlanScreen() {
             onAdd={async input => {
               try {
                 apply(await plans.addAction(token!, plan.id, input));
+                track('plan_action_added', { kind: input.kind, when: input.when });
                 setAdding(false);
               } catch (e: any) {
                 if (e?.status === 409 && input.when === 'now' && e?.response?.full === 'now') {

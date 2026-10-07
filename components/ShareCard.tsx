@@ -5,6 +5,7 @@ import { BG, GlyphName, INK, Tier, TIERS } from './art/glyphs';
 import { Medal } from './art/Medal';
 import { ChallengeCover } from './ChallengeCover';
 import { shareView, ShareFallback } from './shareImage';
+import { track } from '../lib/analytics';
 
 /**
  * The image people post: a dark 4:5 poster (360×450 pt, captured at 3× →
@@ -203,7 +204,9 @@ export function useShareCard() {
       await drawn;
       await nextFrame();
       await nextFrame();
-      return await shareView(ref, fallback);
+      const asImage = await shareView(ref, fallback);
+      track('share_card_shared', { variant: props.variant, as_image: asImage });
+      return asImage;
     } finally {
       busy.current = false;
     }

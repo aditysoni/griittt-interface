@@ -24,6 +24,8 @@ import { useOpenPlan } from '../../components/plans/useOpenPlan';
 import { artFor } from '../../components/plans/planArt';
 import { planEvents } from '../../lib/planEvents';
 import { usePlanHabitsMixed } from '../../lib/planPrefs';
+import { track } from '../../lib/analytics';
+import { celebrateWin } from '../../lib/review';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -249,7 +251,10 @@ export default function HabitsScreen() {
     setHabitList(l => l.map(h => h.id === habit.id ? { ...h, done: nowDone, count: nowDone ? h.count : null } : h));
 
     try {
-      if (nowDone) await habits.complete(token, habit.name, habit.id, undefined, undefined, selectedDate);
+      if (nowDone) {
+        await habits.complete(token, habit.name, habit.id, undefined, undefined, selectedDate);
+        track('habit_logged', { kind: 'build', in_plan: !!habit.plan_id, today: isToday });
+      }
       else await habits.uncomplete(token, habit.name, selectedDate);
       // The gauge derives its score from habitList (updated optimistically above),
       // so there's nothing to refetch here — load() reconciles with the server.
@@ -394,6 +399,8 @@ export default function HabitsScreen() {
   useEffect(() => {
     if (isToday && allTasksDone && justCompleted.current) {
       setCelebrateScore(overallScore || 100);
+      track('day_completed', { habits: habitList.length });
+      celebrateWin('day_completed');
     }
     justCompleted.current = false; // consume the flag every render
   }, [allTasksDone, isToday, overallScore]);
