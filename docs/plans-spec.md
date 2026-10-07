@@ -318,3 +318,22 @@ Steps 1–4 are a usable plan feature on their own; 5–6 complete the USP.
    other 60. The user can change it on the review screen.
 5. **Plan habits do NOT count toward the daily discipline score.** They have their own
    adherence %. Any score or streak query over `tasks` must exclude `plan_id IS NOT NULL`.
+
+## 15. Addendum (2026-10-07): Coach chat
+
+Users shouldn't need ChatGPT at all. **Coach** (`app/coach.tsx`, server `routes/coach.ts`)
+is an in-app chat for habits, sleep, food, fitness, skin/hair routines, stress, focus and quitting.
+
+- **It knows the user:** profile, every active habit's last-14-day record and streak, and the
+  running plan (day, % followed, actions, intake answers, timeline stage, next check-in, red flags).
+- **Talk → plan in one tap:** coach replies can carry **Make this a plan** (opens plan creation
+  with the goal and the reply as source, `source: 'coach'`) or **Add to my plan** (opens the
+  import checklist on the plan screen, pre-read). Code decides which offers are possible.
+- **Safety:** crisis language is caught by a pattern before any model call (model is the backup)
+  → fixed caring reply; no doses and no "take/apply <medicine or supplement>" (one rewrite, then
+  the sentence is removed); plain text; stays a habits coach and declines off-topic requests.
+- **Cost guard (it's free):** per-user AI limiter + 30 messages per rolling 24h.
+- **History** is stored on the server (last 60 shown; the coach sees the last 12), with Clear.
+- Entry points: AI hub card (opened by the AI button on home/Fuel/You/Grind), plan screen.
+- Tests: `npm run test:coach`, live `npm run eval:coach` (10 conversations).
+- "Ask your plan" (§6.7) is delivered by this chat rather than a separate screen.

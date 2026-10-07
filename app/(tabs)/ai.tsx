@@ -19,6 +19,8 @@ import { useAuth } from '../../lib/auth';
 import { ai, habits, tasks, today } from '../../lib/api';
 import { useTheme } from '../../components/ThemeContext';
 import { useRouter } from 'expo-router';
+import { Spot } from '../../components/art/Spot';
+import { TIERS } from '../../components/art/glyphs';
 
 type SnapResult = {
   name: string;
@@ -166,6 +168,18 @@ export default function AIScreen() {
         </TouchableOpacity>
         <Text style={[styles.screenTitle, { color: theme.text }]}>AI Coach</Text>
         <Text style={[styles.screenSub, { color: theme.textSecondary }]}>Your personal AI-powered habit & health coach</Text>
+
+        {/* The coach chat — the main way in; the tools below are one-off reports. */}
+        <TouchableOpacity onPress={() => router.push('/coach' as any)} activeOpacity={0.88}
+          style={[styles.coachCard, { borderColor: TIERS.gold + '66' }]}>
+          <Spot glyph="whistle" color={TIERS.gold} size={64} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.coachEyebrow, { color: TIERS.gold }]}>CHAT WITH YOUR COACH</Text>
+            <Text style={styles.coachTitle}>Ask anything. Get a plan.</Text>
+            <Text style={styles.coachSub}>It sees your habits and your plan, so the answers are about you.</Text>
+          </View>
+          <Ionicons name="arrow-forward" size={20} color={TIERS.gold} />
+        </TouchableOpacity>
 
         {/* Weekly Debrief */}
         <AICard
@@ -345,6 +359,10 @@ function DebriefSection({ icon, title, body, theme }: { icon: string; title: str
 }
 
 const styles = StyleSheet.create({
+  coachCard: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#14110D', borderWidth: 1, borderRadius: 22, padding: 16, marginBottom: 18 },
+  coachEyebrow: { fontFamily: 'Inter_900Black', fontSize: 10, letterSpacing: 2 },
+  coachTitle: { fontFamily: 'BricolageGrotesque_800ExtraBold', fontSize: 20, color: '#F5F2E9', marginTop: 4 },
+  coachSub: { fontFamily: 'Inter_500Medium', fontSize: 12.5, lineHeight: 17, color: '#F5F2E9', opacity: 0.65, marginTop: 3 },
   safe: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 40, gap: 16 },
   backBtn: {

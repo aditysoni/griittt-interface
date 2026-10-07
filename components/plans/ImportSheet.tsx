@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -18,16 +18,23 @@ const LEVEL_CAP = 3;
  * Bring advice from ChatGPT or Gemini into a running plan: paste → we read it
  * against the plan → pick what to add, now or later. Nothing changes until "Add".
  */
-export function ImportSheet({ theme, plan, onClose, onDone }: {
+export function ImportSheet({ theme, plan, onClose, onDone, initialText }: {
   theme: AppTheme; plan: PlanDetail; onClose: () => void; onDone: (p: PlanDetail) => void;
+  /** Pre-filled advice (e.g. from the coach chat); read immediately. */
+  initialText?: string;
 }) {
   const { token } = useAuth();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [stage, setStage] = useState<'paste' | 'reading' | 'pick'>('paste');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [dropped, setDropped] = useState<{ item: string; reason: string }[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (initialText?.trim()) read();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function read() {
     if (!token) return;

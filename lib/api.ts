@@ -907,7 +907,7 @@ export type PlanSummary = {
 export type PlanCreateInput = {
   title: string;
   goalText: string;
-  source: 'goal' | 'pasted';
+  source: 'goal' | 'pasted' | 'coach';
   sourceText?: string | null;
   goalFamily: PlanFamily;
   intake: Record<string, string>;
@@ -986,4 +986,26 @@ export type PlanDetail = PlanSummary & {
   checkpoints: { day: number; due_on: string; done_at: string | null; signal_value: number | null; adherence: number | null; decision: string | null }[];
   series: { date: string; rate: number | null }[];
   levelUp: PlanLevelUp;
+};
+
+// ── Coach chat ────────────────────────────────────────────────────────────────
+
+export type CoachMessage = {
+  id: string;
+  role: 'user' | 'coach';
+  text: string;
+  /** Button under a coach reply: start a plan from it, or add it to the running plan. */
+  offer: 'make_plan' | 'add_to_plan' | null;
+  plan_goal: string | null;
+  flagged: string | null;
+  created_at: string;
+};
+
+export const coach = {
+  messages: (token: string) =>
+    request<{ messages: CoachMessage[]; remaining: number }>('/coach/messages', {}, token),
+  /** 429 with `cap: true` once the daily message allowance is used. */
+  send: (token: string, text: string) =>
+    request<{ messages: CoachMessage[]; remaining: number }>('/coach/messages', { method: 'POST', body: JSON.stringify({ text, today: today() }) }, token),
+  clear: (token: string) => request<null>('/coach/messages', { method: 'DELETE' }, token),
 };

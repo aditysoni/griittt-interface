@@ -26,7 +26,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pct = (r: number | null | undefined) => (r == null ? null : Math.round(r * 100));
 
 export default function PlanScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, importText } = useLocalSearchParams<{ id: string; importText?: string }>();
   const router = useRouter();
   const { theme } = useTheme();
   const { token } = useAuth();
@@ -37,7 +37,8 @@ export default function PlanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<PlanActionRow | null>(null);
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(false);
+  // "Add to my plan" from the coach chat arrives with the advice to import.
+  const [importing, setImporting] = useState(!!importText);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -150,6 +151,15 @@ export default function PlanScreen() {
             </View>
             <Bars series={plan.series} color={art.color} track={theme.surfaceStrong} />
           </View>
+
+          <TouchableOpacity onPress={() => router.push('/coach' as any)} style={[st.askCoach, { borderColor: theme.border, backgroundColor: theme.card }]}>
+            <Ionicons name="chatbubbles-outline" size={18} color={theme.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={[st.body2, { color: theme.text, fontFamily: 'Inter_700Bold' }]}>Worried, stuck, or have a question?</Text>
+              <Text style={[st.small, { color: theme.textSecondary }]}>Ask your coach. It knows this plan and how you've been doing.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={theme.textTertiary} />
+          </TouchableOpacity>
 
           {/* Levels */}
           {open && <LevelCard theme={theme} plan={plan} names={nextLevelNames} busy={busy}
@@ -265,7 +275,7 @@ export default function PlanScreen() {
             }} />
         )}
         {importing && (
-          <ImportSheet theme={theme} plan={plan} onClose={() => setImporting(false)}
+          <ImportSheet theme={theme} plan={plan} initialText={importText ? String(importText) : undefined} onClose={() => setImporting(false)}
             onDone={p => { setImporting(false); apply(p); }} />
         )}
         {adding && (
@@ -539,6 +549,7 @@ const st = StyleSheet.create({
   timeRow: { gap: 2, paddingLeft: 10, borderLeftWidth: 3, borderLeftColor: 'transparent' },
   weeks: { fontFamily: 'Inter_900Black', fontSize: 10, letterSpacing: 1.8 },
   cpRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  askCoach: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, padding: 14 },
   prefRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, padding: 12 },
   disclaimer: { fontFamily: 'Inter_500Medium', fontSize: 11, textAlign: 'center', marginTop: 10 },
   primary: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 6 },

@@ -4,7 +4,7 @@ import {
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
@@ -35,19 +35,28 @@ export default function NewPlan() {
   const router = useRouter();
   const { theme } = useTheme();
   const { token } = useAuth();
+  // Opened from the coach chat ("Make this a plan"): its goal and advice come along.
+  const params = useLocalSearchParams<{ goal?: string; advice?: string; from?: string }>();
+  const fromCoach = params.from === 'coach' && !!params.advice;
 
-  const [step, setStep] = useState<Step>('goal');
-  const [goal, setGoal] = useState('');
-  const [pasteMode, setPasteMode] = useState(false);
-  const [pasted, setPasted] = useState('');
+  const [step, setStep] = useState<Step>(fromCoach ? 'building' : 'goal');
+  const [goal, setGoal] = useState(String(params.goal ?? ''));
+  const [pasteMode, setPasteMode] = useState(fromCoach);
+  const [pasted, setPasted] = useState(String(params.advice ?? ''));
   const [busy, setBusy] = useState(false);
   const [intake, setIntake] = useState<PlanIntake | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<PlanDraft | null>(null);
   const [starting, setStarting] = useState(false);
 
-  const source = pasteMode && pasted.trim() ? 'pasted' : 'goal';
+  const source = fromCoach ? 'coach' : pasteMode && pasted.trim() ? 'pasted' : 'goal';
   const goalText = goal.trim() || (source === 'pasted' ? 'Follow this advice' : '');
+
+  // From the coach, skip the goal step: the conversation already said what it is.
+  useEffect(() => {
+    if (fromCoach && token) toQuestions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   // ── step: goal → questions ────────────────────────────────────────────────
   async function toQuestions() {
@@ -58,11 +67,12 @@ export default function NewPlan() {
     }
     setBusy(true);
     try {
-      const r = await plans.intake(token, goalText, source === 'pasted' ? pasted.trim() : null);
+      const r = await plans.intake(token, goalText, source !== 'goal' ? pasted.trim() : null);
       setIntake(r);
       setAnswers({});
       setStep(r.concern === 'none' ? 'questions' : 'stop');
     } catch (e: any) {
+      setStep('goal');
       Alert.alert("Couldn't start", e?.message ?? 'Check your connection and try again.');
     } finally {
       setBusy(false);
@@ -75,7 +85,7 @@ export default function NewPlan() {
     setStep('building');
     try {
       const d = await plans.draft(token, {
-        goalText, sourceText: source === 'pasted' ? pasted.trim() : null, family: intake.family, intake: answers,
+        goalText, sourceText: source !== 'goal' ? pasted.trim() : null, family: intake.family, intake: answers,
       });
       setDraft(d);
       setStep('review');
@@ -91,7 +101,7 @@ export default function NewPlan() {
     setStarting(true);
     try {
       await plans.create(token, {
-        title: draft.title, goalText, source, sourceText: source === 'pasted' ? pasted.trim() : null,
+        title: draft.title, goalText, source, sourceText: source !== 'goal' ? pasted.trim() : null,
         goalFamily: draft.goalFamily, intake: answers, causes: draft.causes, timeline: draft.timeline,
         redFlags: draft.redFlags, signal: draft.signal, durationDays: draft.durationDays,
         actions: draft.actions, replaceExisting,
