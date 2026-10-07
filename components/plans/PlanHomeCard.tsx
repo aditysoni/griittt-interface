@@ -1,32 +1,20 @@
-import React, { useCallback, useState } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { Spot } from '../art/Spot';
 import { artFor } from './planArt';
 import type { AppTheme } from '../ThemeContext';
-import { plans, PlanSummary } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
+import type { PlanSummary } from '../../lib/api';
 
 /**
  * Home entry for Plans: "Start a plan" when there isn't one, otherwise the running
  * plan at a glance — day N of M and how much of it was actually followed.
- * Refreshes whenever home comes back into focus (e.g. after creating a plan).
+ * `plan` comes from useOpenPlan (undefined while loading).
  */
-export function PlanHomeCard({ theme }: { theme: AppTheme }) {
+export function PlanHomeCard({ theme, plan }: { theme: AppTheme; plan: PlanSummary | null | undefined }) {
   const router = useRouter();
-  const { token } = useAuth();
-  const [plan, setPlan] = useState<PlanSummary | null | undefined>(undefined);
-
-  useFocusEffect(useCallback(() => {
-    if (!token) return;
-    let alive = true;
-    plans.list(token)
-      .then(list => { if (alive) setPlan(list.find(p => p.status === 'active' || p.status === 'paused') ?? null); })
-      .catch(() => { if (alive) setPlan(null); });
-    return () => { alive = false; };
-  }, [token]));
 
   if (plan === undefined) return null; // loading: don't flash the wrong card
 
@@ -49,7 +37,8 @@ export function PlanHomeCard({ theme }: { theme: AppTheme }) {
   const rate = plan.adherence.all.rate;
   const pct = rate == null ? null : Math.round(rate * 100);
   return (
-    <View style={[st.card, { backgroundColor: theme.card, borderColor: art.color + '55' }]}>
+    <Pressable onPress={() => router.push(`/plan/${plan.id}` as any)}
+      style={({ pressed }) => [st.card, { backgroundColor: theme.card, borderColor: art.color + '55', opacity: pressed ? 0.9 : 1 }]}>
       <Spot glyph={art.glyph} color={art.color} size={60} />
       <View style={{ flex: 1 }}>
         <Text style={[st.eyebrow, { color: art.color }]}>
@@ -65,7 +54,7 @@ export function PlanHomeCard({ theme }: { theme: AppTheme }) {
         )}
       </View>
       <Ring pct={pct ?? 0} color={art.color} track={theme.border} />
-    </View>
+    </Pressable>
   );
 }
 

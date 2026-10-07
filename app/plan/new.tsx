@@ -12,6 +12,7 @@ import { Spot } from '../../components/art/Spot';
 import { artFor } from '../../components/plans/planArt';
 import { useAuth } from '../../lib/auth';
 import { plans, PlanDraft, PlanDraftAction, PlanIntake } from '../../lib/api';
+import { planEvents } from '../../lib/planEvents';
 
 /**
  * Create a plan: say the goal (or paste advice from another AI app) → a few
@@ -95,6 +96,7 @@ export default function NewPlan() {
         redFlags: draft.redFlags, signal: draft.signal, durationDays: draft.durationDays,
         actions: draft.actions, replaceExisting,
       });
+      planEvents.emit(); // home reloads its habits and plan card
       router.replace('/(tabs)' as any);
     } catch (e: any) {
       setStarting(false);

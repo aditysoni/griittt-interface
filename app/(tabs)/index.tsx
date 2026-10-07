@@ -20,6 +20,10 @@ import { useAuth } from '../../lib/auth';
 import { useReminderSync } from '../../lib/useReminders';
 import { ReminderPrompt } from '../../components/ReminderPrompt';
 import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
+import { useOpenPlan } from '../../components/plans/useOpenPlan';
+import { artFor } from '../../components/plans/planArt';
+import { planEvents } from '../../lib/planEvents';
+import { usePlanHabitsMixed } from '../../lib/planPrefs';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -174,6 +178,8 @@ export default function HabitsScreen() {
   }
 
   useEffect(() => { load(selectedDate).finally(() => setLoading(false)); }, [token, selectedDate]);
+  // Plans add, rename and archive habits from their own screens; reload when they do.
+  useEffect(() => planEvents.on(() => { load(selectedDate); }), [token, selectedDate]);
   useEffect(() => { setYPressedIds(new Set()); }, [selectedDate]);
 
   // Refresh whenever we come back to this screen — e.g. after joining a
@@ -188,6 +194,14 @@ export default function HabitsScreen() {
 
   // Long-press a habit → quick Edit / Delete menu (works for build + control rows).
   function handleHabitMenu(habit: HabitWithStatus) {
+    // A plan habit is edited and removed through its plan, which keeps its history honest.
+    if (habit.plan_id) {
+      Alert.alert(habit.name, 'This is part of your plan. Edit or remove it there.', [
+        { text: 'Open plan', onPress: () => router.push(`/plan/${habit.plan_id}` as any) },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
     Alert.alert(habit.name, 'What would you like to do?', [
       { text: 'Edit', onPress: () => setDetailHabit(habit) },
       { text: 'Delete', style: 'destructive', onPress: () => confirmDeleteHabit(habit) },
@@ -359,6 +373,12 @@ export default function HabitsScreen() {
   const controlHabits = habitList.filter(h => h.category === 'control');
   const isControl     = activeTab === 'control';
   const visibleHabits = isControl ? controlHabits : buildHabits;
+  // Plan habits: their own section by default, or mixed in (with a tag) if the user chose that.
+  const openPlan = useOpenPlan();
+  const plansMixed = usePlanHabitsMixed();
+  const planArt = artFor(openPlan?.goal_family);
+  const planVisible = visibleHabits.filter(h => !!h.plan_id);
+  const listed = plansMixed ? visibleHabits : visibleHabits.filter(h => !h.plan_id);
   const slotColor     = TIME_SLOTS.find(t => t.key === timeSlot)?.color ?? '#FFFFFF';
 
   const overallScore  = useMemo(() => computeOverall(habitList), [habitList]);
@@ -439,7 +459,7 @@ export default function HabitsScreen() {
 
         <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
 
-        <PlanHomeCard theme={theme} />
+        <PlanHomeCard theme={theme} plan={openPlan} />
 
         {/* ── The Mirror entry card ── */}
         <Pressable
@@ -516,10 +536,10 @@ export default function HabitsScreen() {
         {/* Stats row: X / Y DONE  |  +N SCORE */}
         <View style={s.statRow}>
           <Text style={[s.statLeft, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-            {visibleHabits.filter(h => h.done).length} / {visibleHabits.length} DONE
+            {listed.filter(h => h.done).length} / {listed.length} DONE
           </Text>
           <Text style={[s.statRight, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>
-            +{visibleHabits.filter(h => h.done).reduce((a, h) => a + (h.score || 1), 0)} SCORE
+            +{visibleHabits.filter(h => h.done && !h.plan_id).reduce((a, h) => a + (h.score || 1), 0)} SCORE
           </Text>
         </View>
 
@@ -529,7 +549,7 @@ export default function HabitsScreen() {
             message="Couldn't load your habits."
             onRetry={() => { setLoading(true); load(selectedDate).finally(() => setLoading(false)); }}
           />
-        ) : visibleHabits.length === 0 ? (
+        ) : listed.length === 0 && planVisible.length === 0 ? (
           <EmptyArt
             glyph={isControl ? 'shield' : 'target'}
             color={theme.accent}
@@ -541,7 +561,8 @@ export default function HabitsScreen() {
             subColor={theme.textSecondary}
           />
         ) : (
-          visibleHabits.map(habit => (
+          <>
+            {listed.map(habit => (
             <HabitRow
               key={habit.id}
               habit={habit}
@@ -550,13 +571,49 @@ export default function HabitsScreen() {
               isControl={isControl}
               ySelected={isControl ? (habit.yFailed || yPressedIds.has(habit.id)) : false}
               fromChallenge={challengeNames.has(habit.name.trim().toLowerCase())}
+              planColor={habit.plan_id ? planArt.color : undefined}
               onToggle={isControl ? undefined : () => toggleHabit(habit)}
               onPressN={isControl ? () => handleControlN(habit) : undefined}
               onPressY={isControl ? () => handleControlY(habit) : undefined}
               onInfo={() => setDetailHabit(habit)}
               onLongPress={() => handleHabitMenu(habit)}
             />
-          ))
+            ))}
+            {!plansMixed && planVisible.length > 0 && (
+              <View style={[s.planSection, { borderColor: planArt.color + '55' }]}>
+                <Pressable
+                  onPress={() => openPlan && router.push(`/plan/${openPlan.id}` as any)}
+                  style={s.planSectionHead}
+                >
+                  <View style={[s.planDot, { backgroundColor: planArt.color }]} />
+                  <Text style={[s.planSectionTitle, { color: planArt.color }]} numberOfLines={1}>
+                    {(openPlan?.title ?? 'Your plan').toUpperCase()}
+                  </Text>
+                  <Text style={[s.planSectionCount, { color: theme.textTertiary }]}>
+                    {planVisible.filter(h => h.done).length}/{planVisible.length} TODAY
+                  </Text>
+                  <Ionicons name="chevron-forward" size={14} color={theme.textTertiary} />
+                </Pressable>
+                {planVisible.map(habit => (
+            <HabitRow
+              key={habit.id}
+              habit={habit}
+              theme={theme}
+              canToggle={isToday}
+              isControl={isControl}
+              ySelected={isControl ? (habit.yFailed || yPressedIds.has(habit.id)) : false}
+              fromChallenge={challengeNames.has(habit.name.trim().toLowerCase())}
+              planColor={habit.plan_id ? planArt.color : undefined}
+              onToggle={isControl ? undefined : () => toggleHabit(habit)}
+              onPressN={isControl ? () => handleControlN(habit) : undefined}
+              onPressY={isControl ? () => handleControlY(habit) : undefined}
+              onInfo={() => setDetailHabit(habit)}
+              onLongPress={() => handleHabitMenu(habit)}
+            />
+                ))}
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
       </DateSwipe>
@@ -1365,9 +1422,11 @@ function MomentumPill({ score, theme }: { score: number; theme: any }) {
   );
 }
 
-function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress }: {
+function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress }: {
   habit: HabitWithStatus; theme: any; canToggle: boolean; isControl: boolean;
   fromChallenge?: boolean;
+  /** Set for plan habits: they don't count toward the score, so show a PLAN tag instead. */
+  planColor?: string;
   ySelected?: boolean;
   onToggle?: () => void;
   onPressY?: () => void;
@@ -1421,12 +1480,18 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected
           {habit.name.toUpperCase()}
         </Text>
         <View style={s.habitMetaRow}>
-          <Text style={[s.impactText, {
-            color: nActive ? '#22A664' : yActive ? '#E84A4A' : theme.textTertiary,
-            fontFamily: 'Inter_700Bold',
-          }]}>
-            {nActive ? `+${impact}% CONTROLLED` : yActive ? 'FAILED' : `+${impact}% ${isControl ? 'CONTROL' : 'DISCIPLINE'}`}
-          </Text>
+          {planColor ? (
+            <Text style={[s.impactText, { color: yActive ? '#E84A4A' : planColor, fontFamily: 'Inter_900Black' }]}>
+              {yActive ? 'SLIPPED' : nActive ? 'PLAN · CLEAN' : 'PLAN'}
+            </Text>
+          ) : (
+            <Text style={[s.impactText, {
+              color: nActive ? '#22A664' : yActive ? '#E84A4A' : theme.textTertiary,
+              fontFamily: 'Inter_700Bold',
+            }]}>
+              {nActive ? `+${impact}% CONTROLLED` : yActive ? 'FAILED' : `+${impact}% ${isControl ? 'CONTROL' : 'DISCIPLINE'}`}
+            </Text>
+          )}
           {/* Streak — hide when Y is active (failed = no streak credit) */}
           {habit.streak > 0 && !yActive && (
             <View style={s.streakBadge}>
@@ -1486,6 +1551,11 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected
 }
 
 const s = StyleSheet.create({
+  planSection:      { marginHorizontal: 8, marginTop: 10, borderWidth: 1, borderRadius: 22, paddingTop: 2, paddingBottom: 2 },
+  planSectionHead:  { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 22, paddingVertical: 10 },
+  planDot:          { width: 8, height: 8, borderRadius: 4 },
+  planSectionTitle: { flex: 1, fontFamily: 'Inter_900Black', fontSize: 10, letterSpacing: 2 },
+  planSectionCount: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },
   safe:     { flex: 1 },
 
   // Warm Coach top bar

@@ -92,6 +92,8 @@ export type Task = {
   why_started: string | null;
   track_count: boolean;
   count_unit: string | null;
+  /** Set when the habit belongs to a Plan (it then has its own section on home). */
+  plan_id?: string | null;
   created_at: string;
 };
 
@@ -927,4 +929,54 @@ export const plans = {
   create: (token: string, body: PlanCreateInput) =>
     request<PlanSummary & Record<string, any>>('/plans', { method: 'POST', body: JSON.stringify({ ...body, today: today() }) }, token),
   list: (token: string) => request<PlanSummary[]>(`/plans?today=${today()}`, {}, token),
+  get: (token: string, id: string) => request<PlanDetail>(`/plans/${id}?today=${today()}`, {}, token),
+  setStatus: (token: string, id: string, status: 'active' | 'paused' | 'ended') =>
+    request<PlanDetail>(`/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ status, today: today() }) }, token),
+  editAction: (token: string, id: string, action: { id: string; name?: string; whenText?: string | null; why?: string; tiny?: string | null; days?: number[] }) =>
+    request<PlanDetail>(`/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ actions: [action], today: today() }) }, token),
+  /** 409 when the level is full (`full: 'now' | 'later'`). */
+  addAction: (token: string, id: string, action: { kind: PlanActionKind; name: string; whenText?: string | null; why?: string | null; tiny?: string | null; days?: number[] | null; when: 'now' | 'later' }) =>
+    request<PlanDetail>(`/plans/${id}/actions`, { method: 'POST', body: JSON.stringify({ ...action, today: today() }) }, token),
+  removeAction: (token: string, id: string, actionId: string) =>
+    request<PlanDetail>(`/plans/${id}/actions/${actionId}?today=${today()}`, { method: 'DELETE' }, token),
+  stepDone: (token: string, id: string, actionId: string, done: boolean) =>
+    request<PlanDetail>(`/plans/${id}/actions/${actionId}/done`, { method: 'POST', body: JSON.stringify({ done, today: today() }) }, token),
+  levelUp: (token: string, id: string) =>
+    request<PlanDetail>(`/plans/${id}/level-up`, { method: 'POST', body: JSON.stringify({ today: today() }) }, token),
+  finish: (token: string, id: string, keepActionIds: string[]) =>
+    request<PlanDetail>(`/plans/${id}/finish`, { method: 'POST', body: JSON.stringify({ keepActionIds, today: today() }) }, token),
+};
+
+export type PlanActionRow = {
+  id: string;
+  level: number;
+  position: number;
+  kind: PlanActionKind;
+  name: string;
+  when_text: string | null;
+  why: string;
+  tiny: string | null;
+  days: number[] | null;
+  task_id: string | null;
+  unlocked_on: string | null;
+  done_at: string | null;
+  locked: boolean;
+  dueToday: boolean;
+  doneToday: boolean;
+  slippedToday: boolean;
+};
+export type PlanLevelUp =
+  | { eligible: true; nextLevel: number }
+  | { eligible: false; reason: 'max_level' | 'too_soon' | 'low_adherence' | 'no_actions' | 'not_active'; daysLeft?: number; rate?: number | null };
+export type PlanDetail = PlanSummary & {
+  goal_text: string;
+  causes: { label: string; why: string }[];
+  timeline: { fromWeek: number; toWeek: number; text: string }[];
+  red_flags: string[];
+  signal: PlanSignal | null;
+  started_on: string;
+  actions: PlanActionRow[];
+  checkpoints: { day: number; due_on: string; done_at: string | null; signal_value: number | null; adherence: number | null; decision: string | null }[];
+  series: { date: string; rate: number | null }[];
+  levelUp: PlanLevelUp;
 };
