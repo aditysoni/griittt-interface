@@ -941,6 +941,13 @@ export const plans = {
     request<PlanDetail>(`/plans/${id}/actions/${actionId}?today=${today()}`, { method: 'DELETE' }, token),
   stepDone: (token: string, id: string, actionId: string, done: boolean) =>
     request<PlanDetail>(`/plans/${id}/actions/${actionId}/done`, { method: 'POST', body: JSON.stringify({ done, today: today() }) }, token),
+  /** Suggestions from pasted advice for a running plan. Nothing is saved yet. */
+  importAdvice: (token: string, id: string, sourceText: string) =>
+    request<{ suggestions: (PlanDraftAction & { duplicateOf: string | null })[]; dropped: { item: string; reason: string }[] }>(
+      `/plans/${id}/import`, { method: 'POST', body: JSON.stringify({ sourceText }) }, token),
+  applyImport: (token: string, id: string, actions: (Omit<PlanDraftAction, 'level'> & { when: 'now' | 'later' })[]) =>
+    request<{ plan: PlanDetail; placed: { name: string; level: number; now: boolean }[]; skipped: string[] }>(
+      `/plans/${id}/import/apply`, { method: 'POST', body: JSON.stringify({ actions, today: today() }) }, token),
   levelUp: (token: string, id: string) =>
     request<PlanDetail>(`/plans/${id}/level-up`, { method: 'POST', body: JSON.stringify({ today: today() }) }, token),
   finish: (token: string, id: string, keepActionIds: string[]) =>

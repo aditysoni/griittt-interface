@@ -15,6 +15,7 @@ import { useAuth } from '../../lib/auth';
 import { habits, PlanActionKind, PlanActionRow, PlanDetail, plans, today } from '../../lib/api';
 import { planEvents } from '../../lib/planEvents';
 import { setPlanHabitsMixed, usePlanHabitsMixed } from '../../lib/planPrefs';
+import { ImportSheet } from '../../components/plans/ImportSheet';
 
 /**
  * A running plan: how much of it was actually followed, today's actions, what
@@ -36,6 +37,7 @@ export default function PlanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<PlanActionRow | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -159,10 +161,16 @@ export default function PlanScreen() {
               <ActionRow key={a.id} theme={theme} a={a} color={art.color} onToggle={() => toggleToday(a)} onEdit={() => setEditing(a)} />
             ))}
             {open && (
-              <TouchableOpacity onPress={() => setAdding(true)} style={[st.addBtn, { borderColor: theme.border }]}>
-                <Ionicons name="add" size={18} color={theme.text} />
-                <Text style={[st.link, { color: theme.text }]}>Add an action</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity onPress={() => setAdding(true)} style={[st.addBtn, { borderColor: theme.border, flex: 1 }]}>
+                  <Ionicons name="add" size={18} color={theme.text} />
+                  <Text style={[st.link, { color: theme.text }]}>Add an action</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setImporting(true)} style={[st.addBtn, { borderColor: theme.border, flex: 1 }]}>
+                  <Ionicons name="clipboard-outline" size={17} color={theme.text} />
+                  <Text style={[st.link, { color: theme.text }]}>Import from ChatGPT</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </Section>
 
@@ -255,6 +263,10 @@ export default function PlanScreen() {
                 { text: 'Remove', style: 'destructive', onPress: () => run(() => plans.removeAction(token!, plan.id, a.id)) },
               ]);
             }} />
+        )}
+        {importing && (
+          <ImportSheet theme={theme} plan={plan} onClose={() => setImporting(false)}
+            onDone={p => { setImporting(false); apply(p); }} />
         )}
         {adding && (
           <AddSheet theme={theme} onClose={() => setAdding(false)}
