@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
 import { useReminderSync } from '../../lib/useReminders';
 import { ReminderPrompt } from '../../components/ReminderPrompt';
+import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -437,6 +438,8 @@ export default function HabitsScreen() {
         </View>
 
         <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
+
+        <PlanHomeCard theme={theme} />
 
         {/* ── The Mirror entry card ── */}
         <Pressable

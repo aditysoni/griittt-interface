@@ -852,3 +852,79 @@ export function shiftDate(base: string, days: number): string {
   d.setDate(d.getDate() + days);
   return toDateStr(d);
 }
+
+// ── Plans: advice turned into a routine (spec: docs/plans-spec.md) ───────────
+
+export type PlanFamily = 'hair' | 'skin' | 'weight' | 'sleep' | 'gut' | 'focus' | 'other';
+export type PlanQuestion = { id: string; text: string; options: string[] };
+export type PlanIntake = {
+  family: PlanFamily;
+  title: string;
+  /** 'crisis' → show `reply` and stop; 'see_doctor' → show `reply`, may continue. */
+  concern: 'none' | 'see_doctor' | 'crisis';
+  questions: PlanQuestion[];
+  reply?: string;
+};
+export type PlanActionKind = 'daily' | 'weekly' | 'avoid' | 'once';
+export type PlanDraftAction = {
+  level: number;
+  kind: PlanActionKind;
+  name: string;
+  whenText: string | null;
+  why: string;
+  tiny: string | null;
+  /** Weekly only: 0 = Monday … 6 = Sunday. */
+  days: number[] | null;
+};
+export type PlanSignal = { label: string; unit: string; direction: 'down' | 'up'; howTo: string };
+export type PlanDraft = {
+  title: string;
+  durationDays: 30 | 60 | 90;
+  goalFamily: PlanFamily;
+  causes: { label: string; why: string }[];
+  actions: PlanDraftAction[];
+  timeline: { fromWeek: number; toWeek: number; text: string }[];
+  redFlags: string[];
+  signal: PlanSignal | null;
+  /** Items from the user's pasted advice that were left out, and why. */
+  dropped: { item: string; reason: string }[];
+};
+export type Adherence = { due: number; followed: number; rate: number | null };
+export type PlanSummary = {
+  id: string;
+  title: string;
+  goal_family: PlanFamily;
+  status: 'active' | 'paused' | 'completed' | 'ended';
+  day: number;
+  duration_days: number;
+  level: number;
+  finished: boolean;
+  adherence: { last7: Adherence; all: Adherence };
+  nextCheckpoint: { day: number; due_on: string; done_at: string | null } | null;
+};
+export type PlanCreateInput = {
+  title: string;
+  goalText: string;
+  source: 'goal' | 'pasted';
+  sourceText?: string | null;
+  goalFamily: PlanFamily;
+  intake: Record<string, string>;
+  causes: PlanDraft['causes'];
+  timeline: PlanDraft['timeline'];
+  redFlags: string[];
+  signal: PlanSignal | null;
+  durationDays: 30 | 60 | 90;
+  actions: PlanDraftAction[];
+  replaceExisting?: boolean;
+};
+
+export const plans = {
+  intake: (token: string, goalText: string, sourceText?: string | null) =>
+    request<PlanIntake>('/plans/intake', { method: 'POST', body: JSON.stringify({ goalText, sourceText }) }, token),
+  draft: (token: string, body: { goalText: string; sourceText?: string | null; family: PlanFamily; intake: Record<string, string> }) =>
+    request<PlanDraft>('/plans/draft', { method: 'POST', body: JSON.stringify(body) }, token),
+  /** 409 with `openPlanId` when another plan is running and replaceExisting isn't set. */
+  create: (token: string, body: PlanCreateInput) =>
+    request<PlanSummary & Record<string, any>>('/plans', { method: 'POST', body: JSON.stringify({ ...body, today: today() }) }, token),
+  list: (token: string) => request<PlanSummary[]>(`/plans?today=${today()}`, {}, token),
+};
