@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text,
+  ActivityIndicator, Alert, FlatList, Modal, ScrollView, StyleSheet, Text,
   TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../components/DarkBackground';
 import { useTheme, AppTheme } from '../components/ThemeContext';
@@ -13,7 +13,7 @@ import { GlyphIcon } from '../components/art/GlyphIcon';
 import { TIERS } from '../components/art/glyphs';
 import { useOpenPlan } from '../components/plans/useOpenPlan';
 import { useAuth } from '../lib/auth';
-import { coach, CoachMessage } from '../lib/api';
+import { coach, CoachMessage, CoachThread } from '../lib/api';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 
 /**
@@ -35,24 +35,53 @@ export default function CoachScreen() {
   const { token } = useAuth();
   const plan = useOpenPlan();
   const insets = useSafeAreaInsets();
+  // Open a specific chat (e.g. from a link); otherwise start on a new one.
+  const params = useLocalSearchParams<{ threadId?: string }>();
 
-  const [messages, setMessages] = useState<Row[] | null>(null);
+  const [threadId, setThreadId] = useState<string | null>(params.threadId ? String(params.threadId) : null);
+  const [title, setTitle] = useState<string | null>(null);
+  const [threads, setThreads] = useState<CoachThread[] | null>(null);
+  const [showChats, setShowChats] = useState(false);
+  const [messages, setMessages] = useState<Row[] | null>(threadId ? null : []);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const list = useRef<FlatList<Row>>(null);
 
-  const load = useCallback(async () => {
+  const loadThreads = useCallback(async () => {
     if (!token) return;
     try {
-      const r = await coach.messages(token);
+      const r = await coach.threads(token);
+      setThreads(r.threads);
+      setRemaining(r.remaining);
+    } catch { setThreads(t => t ?? []); }
+  }, [token]);
+  useEffect(() => { loadThreads(); }, [loadThreads]);
+
+  async function openThread(id: string) {
+    if (!token) return;
+    setShowChats(false);
+    setThreadId(id);
+    setMessages(null);
+    try {
+      const r = await coach.messages(token, id);
+      setTitle(r.thread.title);
       setMessages(r.messages);
       setRemaining(r.remaining);
-    } catch {
-      setMessages([]);
+    } catch (e: any) {
+      Alert.alert("Couldn't open that chat", e?.message ?? 'Try again.');
+      newChat();
     }
-  }, [token]);
-  useEffect(() => { load(); }, [load]);
+  }
+  useEffect(() => { if (params.threadId) openThread(String(params.threadId)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function newChat() {
+    setShowChats(false);
+    setThreadId(null);
+    setTitle(null);
+    setMessages([]);
+    setText('');
+  }
 
   async function send(raw: string, retryId?: string) {
     const body = raw.trim();
@@ -62,9 +91,13 @@ export default function CoachScreen() {
     setText('');
     setSending(true);
     try {
-      const r = await coach.send(token, body);
+      const r = await coach.send(token, body, threadId);
+      // The first message of a new chat creates it; from here on we're in that chat.
+      setThreadId(r.thread.id);
+      setTitle(r.thread.title);
       setMessages(m => [...(m ?? []).filter(x => x.id !== pending.id), ...r.messages]);
       setRemaining(r.remaining);
+      loadThreads();
     } catch (e: any) {
       setMessages(m => (m ?? []).map(x => (x.id === pending.id ? { ...pending, failed: true } : x)));
       if (e?.status === 429) Alert.alert('Daily limit reached', e.message);
@@ -73,14 +106,33 @@ export default function CoachScreen() {
     }
   }
 
-  function clear() {
-    Alert.alert('Clear the chat?', 'Your coach starts fresh. Your habits and plan are not affected.', [
+  function chatMenu(t: CoachThread) {
+    Alert.alert(t.title, undefined, [
+      { text: 'Rename', onPress: () => setRenaming(t) },
+      { text: 'Delete', style: 'destructive', onPress: () => Alert.alert('Delete this chat?', 'Its messages are removed. Your habits and plan are not affected.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+          if (!token) return;
+          try {
+            await coach.remove(token, t.id);
+            if (t.id === threadId) newChat();
+            loadThreads();
+          } catch (e: any) { Alert.alert("Couldn't delete", e?.message ?? 'Try again.'); }
+        } },
+      ]) },
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', style: 'destructive', onPress: async () => {
-        if (!token) return;
-        try { await coach.clear(token); setMessages([]); } catch (e: any) { Alert.alert("Couldn't clear", e?.message ?? 'Try again.'); }
-      } },
     ]);
+  }
+  const [renaming, setRenaming] = useState<CoachThread | null>(null);
+  async function saveRename(name: string) {
+    const t = renaming;
+    setRenaming(null);
+    if (!token || !t || !name.trim()) return;
+    try {
+      await coach.rename(token, t.id, name.trim());
+      if (t.id === threadId) setTitle(name.trim());
+      loadThreads();
+    } catch (e: any) { Alert.alert("Couldn't rename", e?.message ?? 'Try again.'); }
   }
 
   function onOffer(m: CoachMessage) {
@@ -93,6 +145,7 @@ export default function CoachScreen() {
 
   const rows = [...(messages ?? [])].reverse(); // inverted list: newest at the bottom
   const starters = plan ? [...PLAN_STARTERS, ...GENERAL_STARTERS.slice(0, 1)] : GENERAL_STARTERS;
+  const recent = (threads ?? []).slice(0, 3);
 
   return (
     <DarkBackground>
@@ -101,21 +154,28 @@ export default function CoachScreen() {
           <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
             <Ionicons name="chevron-back" size={24} color={theme.text} />
           </TouchableOpacity>
-          <View style={{ alignItems: 'center' }}>
-            <Text style={[st.topTitle, { color: theme.text }]}>COACH</Text>
-            {plan && <Text style={[st.topSub, { color: theme.textTertiary }]}>knows your {plan.title}</Text>}
-          </View>
-          <TouchableOpacity onPress={clear} hitSlop={12} disabled={!messages?.length}>
-            <Ionicons name="trash-outline" size={20} color={messages?.length ? theme.textSecondary : 'transparent'} />
+          <TouchableOpacity style={st.titleBox} onPress={() => setShowChats(true)} activeOpacity={0.7}>
+            <Text style={[st.topTitle, { color: theme.text }]} numberOfLines={1}>{title ?? 'NEW CHAT'}</Text>
+            <Text style={[st.topSub, { color: theme.textTertiary }]} numberOfLines={1}>
+              {plan ? `Coach · knows your ${plan.title}` : 'Coach'} ▾
+            </Text>
           </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            <TouchableOpacity onPress={() => setShowChats(true)} hitSlop={10} accessibilityLabel="Your chats">
+              <Ionicons name="chatbubbles-outline" size={21} color={theme.text} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={newChat} hitSlop={10} accessibilityLabel="New chat" disabled={!threadId}>
+              <Ionicons name="create-outline" size={21} color={threadId ? theme.text : theme.textTertiary} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <KeyboardAvoider style={{ flex: 1 }} bottomInset={insets.bottom}>
           {messages === null ? (
             <View style={st.center}><ActivityIndicator color={theme.textSecondary} /></View>
           ) : messages.length === 0 ? (
-            <View style={st.empty}>
-              <Spot glyph="whistle" color={COACH_COLOR} size={104} />
+            <ScrollView contentContainerStyle={st.empty} keyboardShouldPersistTaps="handled">
+              <Spot glyph="whistle" color={COACH_COLOR} size={96} />
               <Text style={[st.emptyTitle, { color: theme.text }]}>Ask your coach</Text>
               <Text style={[st.emptyBody, { color: theme.textSecondary }]}>
                 Habits, sleep, food, fitness, or a goal you keep failing at. I can see your habits{plan ? ' and your plan' : ''}, so the answers are about you — and good ones become a plan in one tap.
@@ -127,8 +187,21 @@ export default function CoachScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              {!!recent.length && (
+                <View style={st.recent}>
+                  <View style={st.recentHead}>
+                    <Text style={[st.eyebrow, { color: theme.textSecondary }]}>CONTINUE A CHAT</Text>
+                    {(threads?.length ?? 0) > 3 && (
+                      <TouchableOpacity onPress={() => setShowChats(true)}><Text style={[st.link, { color: theme.text }]}>See all</Text></TouchableOpacity>
+                    )}
+                  </View>
+                  {recent.map(t => (
+                    <ThreadRow key={t.id} theme={theme} t={t} onPress={() => openThread(t.id)} onLongPress={() => chatMenu(t)} />
+                  ))}
+                </View>
+              )}
               <Text style={[st.note, { color: theme.textTertiary }]}>Not medical advice. For medicines and diagnoses, see a doctor.</Text>
-            </View>
+            </ScrollView>
           ) : (
             <FlatList
               ref={list}
@@ -156,7 +229,7 @@ export default function CoachScreen() {
                 style={[st.input, { color: theme.text }]}
                 value={text}
                 onChangeText={setText}
-                placeholder={plan ? `Ask about your ${plan.title.toLowerCase()} or anything else…` : 'Ask your coach…'}
+                placeholder={threadId ? 'Reply…' : plan ? `Ask about your ${plan.title.toLowerCase()} or anything else…` : 'Ask your coach…'}
                 placeholderTextColor={theme.textTertiary}
                 multiline
                 maxLength={1000}
@@ -167,8 +240,90 @@ export default function CoachScreen() {
             </View>
           </View>
         </KeyboardAvoider>
+
+        {showChats && (
+          <ChatsSheet theme={theme} threads={threads} current={threadId} onClose={() => setShowChats(false)}
+            onNew={newChat} onOpen={openThread} onMenu={chatMenu} />
+        )}
+        {renaming && <RenameSheet theme={theme} initial={renaming.title} onCancel={() => setRenaming(null)} onSave={saveRename} />}
       </SafeAreaView>
     </DarkBackground>
+  );
+}
+
+/** "2h", "Yesterday", "3 Oct" — like a messages list. */
+function when(iso: string) {
+  const d = new Date(iso);
+  const mins = (Date.now() - d.getTime()) / 60000;
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${Math.floor(mins)}m`;
+  if (mins < 60 * 24) return `${Math.floor(mins / 60)}h`;
+  if (mins < 60 * 48) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function ThreadRow({ theme, t, active, onPress, onLongPress }: {
+  theme: AppTheme; t: CoachThread; active?: boolean; onPress: () => void; onLongPress: () => void;
+}) {
+  return (
+    <TouchableOpacity onPress={onPress} onLongPress={onLongPress} delayLongPress={300}
+      style={[st.threadRow, { borderColor: active ? COACH_COLOR : theme.border, backgroundColor: theme.card }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[st.threadTitle, { color: theme.text }]} numberOfLines={1}>{t.title}</Text>
+        {!!t.preview && <Text style={[st.threadPreview, { color: theme.textSecondary }]} numberOfLines={1}>{t.preview}</Text>}
+      </View>
+      <Text style={[st.threadWhen, { color: theme.textTertiary }]}>{when(t.updated_at)}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function ChatsSheet({ theme, threads, current, onClose, onNew, onOpen, onMenu }: {
+  theme: AppTheme; threads: CoachThread[] | null; current: string | null; onClose: () => void;
+  onNew: () => void; onOpen: (id: string) => void; onMenu: (t: CoachThread) => void;
+}) {
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
+        <View style={[st.topBar, { borderBottomColor: theme.border }]}>
+          <View style={{ width: 24 }} />
+          <Text style={[st.topTitle, { color: theme.text }]}>YOUR CHATS</Text>
+          <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={22} color={theme.text} /></TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
+          <TouchableOpacity onPress={onNew} style={[st.newBtn, { backgroundColor: theme.inverse }]}>
+            <Ionicons name="add" size={18} color={theme.inverseText} />
+            <Text style={[st.newText, { color: theme.inverseText }]}>NEW CHAT</Text>
+          </TouchableOpacity>
+          {threads === null && <ActivityIndicator color={theme.textSecondary} style={{ marginTop: 20 }} />}
+          {threads?.length === 0 && (
+            <Text style={[st.note, { color: theme.textSecondary, marginTop: 20 }]}>No chats yet. Start one — one topic per chat works best.</Text>
+          )}
+          {threads?.map(t => (
+            <ThreadRow key={t.id} theme={theme} t={t} active={t.id === current} onPress={() => onOpen(t.id)} onLongPress={() => onMenu(t)} />
+          ))}
+          {!!threads?.length && <Text style={[st.note, { color: theme.textTertiary, marginTop: 8 }]}>Long-press a chat to rename or delete it.</Text>}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function RenameSheet({ theme, initial, onCancel, onSave }: { theme: AppTheme; initial: string; onCancel: () => void; onSave: (s: string) => void }) {
+  const [name, setName] = useState(initial);
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={st.dim}>
+        <View style={[st.renameBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <Text style={[st.eyebrow, { color: theme.textSecondary }]}>RENAME CHAT</Text>
+          <TextInput value={name} onChangeText={setName} autoFocus maxLength={40}
+            style={[st.renameInput, { color: theme.text, borderColor: theme.border }]} onSubmitEditing={() => onSave(name)} />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 20 }}>
+            <TouchableOpacity onPress={onCancel}><Text style={[st.link, { color: theme.textSecondary }]}>Cancel</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => onSave(name)} disabled={!name.trim()}><Text style={[st.link, { color: theme.text }]}>Save</Text></TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -230,7 +385,21 @@ const st = StyleSheet.create({
   topTitle: { fontFamily: 'Inter_900Black', fontSize: 13, letterSpacing: 3 },
   topSub: { fontFamily: 'Inter_500Medium', fontSize: 11, marginTop: 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 10 },
+  empty: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24, gap: 10 },
+  titleBox: { flex: 1, alignItems: 'center', marginHorizontal: 12 },
+  eyebrow: { fontFamily: 'Inter_900Black', fontSize: 10, letterSpacing: 2 },
+  link: { fontFamily: 'Inter_700Bold', fontSize: 13 },
+  recent: { alignSelf: 'stretch', gap: 8, marginTop: 14 },
+  recentHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  threadRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
+  threadTitle: { fontFamily: 'Inter_800ExtraBold', fontSize: 14 },
+  threadPreview: { fontFamily: 'Inter_500Medium', fontSize: 12.5 },
+  threadWhen: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
+  newBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 14, paddingVertical: 13, marginBottom: 6 },
+  newText: { fontFamily: 'Inter_900Black', fontSize: 12, letterSpacing: 2.5 },
+  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 },
+  renameBox: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 14 },
+  renameInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Inter_600SemiBold', fontSize: 16 },
   emptyTitle: { fontFamily: 'BricolageGrotesque_800ExtraBold', fontSize: 26, marginTop: 8 },
   emptyBody: { fontFamily: 'Inter_500Medium', fontSize: 14, lineHeight: 20, textAlign: 'center' },
   starters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },

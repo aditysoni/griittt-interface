@@ -1001,11 +1001,18 @@ export type CoachMessage = {
   created_at: string;
 };
 
+export type CoachThread = { id: string; title: string; updated_at: string; preview: string | null };
+
 export const coach = {
-  messages: (token: string) =>
-    request<{ messages: CoachMessage[]; remaining: number }>('/coach/messages', {}, token),
-  /** 429 with `cap: true` once the daily message allowance is used. */
-  send: (token: string, text: string) =>
-    request<{ messages: CoachMessage[]; remaining: number }>('/coach/messages', { method: 'POST', body: JSON.stringify({ text, today: today() }) }, token),
-  clear: (token: string) => request<null>('/coach/messages', { method: 'DELETE' }, token),
+  threads: (token: string) =>
+    request<{ threads: CoachThread[]; remaining: number }>('/coach/threads', {}, token),
+  messages: (token: string, threadId: string) =>
+    request<{ thread: { id: string; title: string }; messages: CoachMessage[]; remaining: number }>(`/coach/threads/${threadId}/messages`, {}, token),
+  /** No threadId starts a new chat. 429 with `cap: true` once today's messages are used. */
+  send: (token: string, text: string, threadId: string | null) =>
+    request<{ thread: { id: string; title: string }; messages: CoachMessage[]; remaining: number }>(
+      '/coach/messages', { method: 'POST', body: JSON.stringify({ text, threadId, today: today() }) }, token),
+  rename: (token: string, threadId: string, title: string) =>
+    request<CoachThread>(`/coach/threads/${threadId}`, { method: 'PATCH', body: JSON.stringify({ title }) }, token),
+  remove: (token: string, threadId: string) => request<null>(`/coach/threads/${threadId}`, { method: 'DELETE' }, token),
 };
