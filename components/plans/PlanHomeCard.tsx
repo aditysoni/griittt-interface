@@ -49,7 +49,8 @@ export function PlanHomeCard({ theme, plan }: { theme: AppTheme; plan: PlanSumma
         </Text>
         {plan.nextCheckpoint && (
           <Text style={[st.sub, { color: theme.textSecondary }]}>
-            {plan.nextCheckpoint.day === 0 ? 'Take your day-0 photos to start the record' : `Next check-in: day ${plan.nextCheckpoint.day}`}
+            {/* Photo check-ins aren't built yet, so don't ask for day-0 photos the app can't take. */}
+            {plan.nextCheckpoint.day === 0 ? 'First check-in: day 30' : `Next check-in: day ${plan.nextCheckpoint.day}`}
           </Text>
         )}
       </View>
