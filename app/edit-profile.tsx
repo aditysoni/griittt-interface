@@ -9,6 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../components/DarkBackground';
 import { useTheme } from '../components/ThemeContext';
 import { useAuth } from '../lib/auth';
+import { askPermission, diagnoseReminders, openSystemSettings, permissionState, sendTestReminder } from '../lib/reminders';
+import { slotLabel } from '../lib/useReminders';
 
 type Priority = 'disc' | 'fuel' | 'phys';
 type Nudge    = 'morning' | 'midday' | 'evening' | 'before_bed';
@@ -111,6 +113,20 @@ export default function EditProfileScreen() {
 
   const [saving, setSaving] = useState(false);
 
+  // Turning reminders on asks the phone right away, so "on" here means they'll arrive.
+  async function toggleNotifs(next: boolean) {
+    setNotifs(next);
+    if (!next) return;
+    if (await askPermission()) return;
+    if ((await permissionState()) === 'denied') {
+      Alert.alert(
+        'Notifications are blocked',
+        'Grittt is not allowed to send notifications on this phone. Turn them on in Settings to get your daily nudge.',
+        [{ text: 'Not now', style: 'cancel' }, { text: 'Open Settings', onPress: openSystemSettings }],
+      );
+    }
+  }
+
   async function handleSave() {
     if (!name.trim()) {
       Alert.alert('Hold on', 'Your name can’t be empty.');
@@ -163,13 +179,42 @@ export default function EditProfileScreen() {
             <Text style={[st.section, { color: ink2, marginTop: 8 }]}>HOW GRITTT COACHES YOU</Text>
             <Segmented label="Main priority" opts={PRIORITY_OPTS} value={priority} onSelect={setPriority} theme={theme} />
             <Segmented label="Daily nudge time" opts={NUDGE_OPTS} value={nudge} onSelect={setNudge} theme={theme} />
+            {notifs && (
+              <Text style={[st.nudgeHint, { color: ink2 }]}>
+                Reminder at {slotLabel(nudge)}, skipped on days you've already logged.
+              </Text>
+            )}
             <Segmented label="Coaching tone" opts={TONE_OPTS} value={tone} onSelect={setTone} theme={theme} />
 
             <View style={[st.switchRow, { borderColor: theme.border }]}>
               <Text style={[st.label, { color: ink, marginBottom: 0 }]}>Notifications</Text>
               <View style={{ flex: 1 }} />
-              <Switch value={notifs} onValueChange={setNotifs} />
+              <Switch value={notifs} onValueChange={toggleNotifs} />
             </View>
+
+            {/* Development builds only: see a real reminder now instead of waiting for the evening. */}
+            {__DEV__ && (
+              <View style={st.testRow}>
+                {(['daily', 'streak'] as const).map(kind => (
+                  <TouchableOpacity
+                    key={kind}
+                    style={[st.testBtn, { borderColor: theme.border }]}
+                    onPress={async () => {
+                      const ok = await sendTestReminder(kind, tone, name);
+                      if (!ok) Alert.alert('No permission', 'Allow notifications for Grittt first.');
+                    }}
+                  >
+                    <Text style={[st.testText, { color: ink }]}>TEST {kind === 'daily' ? 'DAILY' : 'STREAK'} (5S)</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={[st.testBtn, { borderColor: theme.border }]}
+                  onPress={async () => Alert.alert('Notification diagnostics', await diagnoseReminders())}
+                >
+                  <Text style={[st.testText, { color: ink }]}>DIAGNOSE</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             <TouchableOpacity
               style={[st.saveBtn, { backgroundColor: theme.inverse, opacity: saving ? 0.6 : 1 }]}
@@ -193,6 +238,10 @@ export default function EditProfileScreen() {
 }
 
 const st = StyleSheet.create({
+  testRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  testBtn: { flex: 1, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
+  testText: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },
+  nudgeHint: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: -6, marginBottom: 14 },
   topBar:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 14, letterSpacing: 2 },
   body:     { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48, gap: 14 },

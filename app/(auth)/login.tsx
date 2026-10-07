@@ -16,6 +16,7 @@ import {
 import { Link } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
+import { PasswordInput } from '../../components/PasswordInput';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 
@@ -206,7 +207,7 @@ export default function LoginScreen() {
 
             <View style={s.inputGroup}>
               <Text style={s.label}>PASSWORD</Text>
-              <TextInput
+              <PasswordInput
                 style={[s.input, focused === 'password' && s.inputFocused]}
                 value={password}
                 onChangeText={setPassword}
@@ -214,7 +215,7 @@ export default function LoginScreen() {
                 onBlur={() => setFocused(null)}
                 placeholder="••••••••"
                 placeholderTextColor={theme.textTertiary}
-                secureTextEntry
+                iconColor={theme.textTertiary}
                 returnKeyType="done"
                 onSubmitEditing={handleLogin}
               />

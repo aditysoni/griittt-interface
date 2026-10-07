@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,8 +12,26 @@ const TABS = [
   { name: 'profile',    label: 'YOU',      icon: 'person-outline'    as const },
 ];
 
+/** Long enough for the home tab's own requests to go first. */
+const PRELOAD_DELAY_MS = 1500;
+
 function TabBar({ state, navigation }: any) {
   const { theme } = useTheme();
+
+  // Tabs mount on first visit, so each one used to start its requests only when
+  // tapped — a full spinner for one network round trip (~0.3-1s on a phone). Mount
+  // them in the background instead, so the data is already there on first tap.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const tab of TABS) {
+        if (tab.name === state.routes[state.index]?.name) continue;
+        try { navigation.preload(tab.name); } catch { /* older navigator: tab loads on tap as before */ }
+      }
+    }, PRELOAD_DELAY_MS);
+    return () => clearTimeout(t);
+    // Once per mount of the tab bar — not on every tab change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <View style={[tb.root, { backgroundColor: theme.bg, borderTopColor: theme.border }]}>

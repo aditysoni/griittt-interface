@@ -14,6 +14,9 @@ import { ErrorState } from '../../components/ErrorState';
 import { DaySelector } from '../../components/DaySelector';
 import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
+import { GlyphIcon } from '../../components/art/GlyphIcon';
+import { EmptyArt } from '../../components/art/Spot';
+import { GlyphName } from '../../components/art/glyphs';
 import * as ImagePicker from 'expo-image-picker';
 
 type TabMode = 'quick' | 'detailed';
@@ -262,8 +265,8 @@ export default function FuelScreen() {
           <>
             {/* Question cards */}
             <QuestionCard
-              icon="🍽️"
-              iconBg={theme.isDark ? '#2A2A2A' : '#F0F0F0'}
+              glyph="plate"
+              color="#22A664"
               label="STUCK TO YOUR DIET?"
               sub="Did you follow your planned meals today?"
               state={stuckToMeal}
@@ -273,8 +276,8 @@ export default function FuelScreen() {
               theme={theme}
             />
             <QuestionCard
-              icon="🍔"
-              iconBg={theme.isDark ? '#2A2A2A' : '#FFE9D6'}
+              glyph="burger"
+              color="#F0A12E"
               label="HAD JUNK FOOD?"
               sub="Any processed or unhealthy food?"
               state={hadJunk}
@@ -287,8 +290,8 @@ export default function FuelScreen() {
             {/* Food Quality card */}
             <View style={[qcs.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                <View style={[qcs.iconBubble, { backgroundColor: theme.isDark ? '#2A2A2A' : '#FFF4D6' }]}>
-                  <Text style={{ fontSize: 18 }}>⭐</Text>
+                <View style={qcs.iconBubble}>
+                  <GlyphIcon name="star" color="#E9B949" size={38} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[qcs.label, { color: theme.text, fontFamily: 'Inter_900Black' }]}>FOOD QUALITY</Text>
@@ -413,7 +416,13 @@ export default function FuelScreen() {
                   onPress={() => setItemMealTime(mt)}
                   activeOpacity={0.7}
                 >
-                  <Text style={s.mealChipEmoji}>{MEAL_TIME_ICONS[mt]}</Text>
+                  {/* Selected chip inverts to theme.text, so the ink flips to stay visible. */}
+                  <GlyphIcon
+                    name={MEAL_TIME_GLYPHS[mt] ?? 'plate'}
+                    color={MEAL_ACCENT}
+                    size={15}
+                    inkColor={itemMealTime === mt ? theme.bg : theme.textSecondary}
+                  />
                   <Text style={[s.mealChipLabel, {
                     color: itemMealTime === mt ? theme.bg : theme.textSecondary,
                     fontFamily: 'Inter_700Bold',
@@ -438,7 +447,14 @@ export default function FuelScreen() {
         {mode === 'quick' && (
           <>
             {!isToday && logs.length === 0 && (
-              <View style={s.empty}><Text style={[s.emptyText, { color: theme.textSecondary }]}>NO FUEL DATA FOR THIS DAY</Text></View>
+              <EmptyArt
+                glyph="plate"
+                color={theme.accent}
+                title="Nothing logged this day"
+                body="Past days are read-only. Today's plate is still open."
+                textColor={theme.text}
+                subColor={theme.textSecondary}
+              />
             )}
             {logs.length > 0 && (
               <>
@@ -456,7 +472,14 @@ export default function FuelScreen() {
         {mode === 'detailed' && (
           <>
             {!isToday && foodItems.length === 0 && (
-              <View style={s.empty}><Text style={[s.emptyText, { color: theme.textSecondary }]}>NO FOOD LOGGED FOR THIS DAY</Text></View>
+              <EmptyArt
+                glyph="plate"
+                color={theme.accent}
+                title="No food logged this day"
+                body="Log what you eat today and the macros add themselves up."
+                textColor={theme.text}
+                subColor={theme.textSecondary}
+              />
             )}
             {foodItems.length > 0 && (
               <>
@@ -711,13 +734,13 @@ function MacroTracker({ items, theme, targets, onQuickLog }: {
   }
 
   const cells = [
-    { key: 'calories', label: 'Calories', unit: 'kcal', icon: '🔥', color: MACRO_COLORS.calories,
+    { key: 'calories', label: 'Calories', unit: 'kcal', glyph: 'flame' as GlyphName, color: MACRO_COLORS.calories,
       total: totals.calories, input: inputCal, setInput: setInputCal, ref: calRef },
-    { key: 'protein',  label: 'Protein',  unit: 'g',    icon: '💪', color: MACRO_COLORS.protein,
+    { key: 'protein',  label: 'Protein',  unit: 'g',    glyph: 'dumbbell' as GlyphName, color: MACRO_COLORS.protein,
       total: totals.protein,  input: inputPro, setInput: setInputPro, ref: proRef },
-    { key: 'carbs',    label: 'Carbs',    unit: 'g',    icon: '🌾', color: MACRO_COLORS.carbs,
+    { key: 'carbs',    label: 'Carbs',    unit: 'g',    glyph: 'bolt' as GlyphName, color: MACRO_COLORS.carbs,
       total: totals.carbs,    input: inputCarb, setInput: setInputCarb, ref: carbRef },
-    { key: 'fat',      label: 'Fat',      unit: 'g',    icon: '🥑', color: MACRO_COLORS.fat,
+    { key: 'fat',      label: 'Fat',      unit: 'g',    glyph: 'egg' as GlyphName, color: MACRO_COLORS.fat,
       total: totals.fat,      input: inputFat, setInput: setInputFat, ref: fatRef },
   ] as const;
 
@@ -745,7 +768,7 @@ function MacroTracker({ items, theme, targets, onQuickLog }: {
               activeOpacity={0.75}
             >
               <View style={mt.cellHeader}>
-                <Text style={mt.cellIcon}>{cell.icon}</Text>
+                <GlyphIcon name={cell.glyph} color={cell.color} size={16} inkColor={theme.text} />
                 <Text style={[mt.cellLabel, { color: isFocused ? cell.color : theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
                   {cell.label}
                 </Text>
@@ -795,7 +818,6 @@ const mt = StyleSheet.create({
   grid:       { flexDirection: 'row', flexWrap: 'wrap' },
   cell:       { width: '50%', padding: 14, gap: 6, position: 'relative' },
   cellHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cellIcon:   { fontSize: 14 },
   cellLabel:  { fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase' },
   cellValRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   cellInput:  { fontSize: 26, letterSpacing: -0.5, lineHeight: 30, minWidth: 50, paddingVertical: 0 },
@@ -809,9 +831,10 @@ const mt = StyleSheet.create({
   logBtnText: { fontSize: 11, letterSpacing: 3 },
 });
 
-const MEAL_TIME_ICONS: Record<string, string> = {
-  morning: '🌅', brunch: '☕', lunch: '🥗', evening: '🌆', dinner: '🍽️', snacks: '🍎',
+const MEAL_TIME_GLYPHS: Record<string, GlyphName> = {
+  morning: 'sun', brunch: 'egg', lunch: 'plate', evening: 'star', dinner: 'moon', snacks: 'apple',
 };
+const MEAL_ACCENT = '#F0A12E';
 
 function FoodItemCard({ item, theme, onDelete, onUpdate }: {
   item: FoodItem; theme: any;
@@ -849,10 +872,10 @@ function FoodItemCard({ item, theme, onDelete, onUpdate }: {
   }
 
   const macroFields = [
-    { key: 'cal',  label: 'CAL',   val: cal,  setVal: setCal,  ref: calRef,  unit: 'kcal', color: MACRO_COLORS.calories, icon: '🔥' },
-    { key: 'pro',  label: 'PRO',   val: pro,  setVal: setPro,  ref: proRef,  unit: 'g',    color: MACRO_COLORS.protein,  icon: '💪' },
-    { key: 'carb', label: 'CARBS', val: carb, setVal: setCarb, ref: carbRef, unit: 'g',    color: MACRO_COLORS.carbs,    icon: '🌾' },
-    { key: 'fat',  label: 'FAT',   val: fat,  setVal: setFat,  ref: fatRef,  unit: 'g',    color: MACRO_COLORS.fat,      icon: '🥑' },
+    { key: 'cal',  label: 'CAL',   val: cal,  setVal: setCal,  ref: calRef,  unit: 'kcal', color: MACRO_COLORS.calories, glyph: 'flame' as GlyphName },
+    { key: 'pro',  label: 'PRO',   val: pro,  setVal: setPro,  ref: proRef,  unit: 'g',    color: MACRO_COLORS.protein,  glyph: 'dumbbell' as GlyphName },
+    { key: 'carb', label: 'CARBS', val: carb, setVal: setCarb, ref: carbRef, unit: 'g',    color: MACRO_COLORS.carbs,    glyph: 'bolt' as GlyphName },
+    { key: 'fat',  label: 'FAT',   val: fat,  setVal: setFat,  ref: fatRef,  unit: 'g',    color: MACRO_COLORS.fat,      glyph: 'egg' as GlyphName },
   ];
 
   return (
@@ -860,7 +883,7 @@ function FoodItemCard({ item, theme, onDelete, onUpdate }: {
       {/* Header */}
       <View style={fi.itemHeader}>
         <View style={[fi.mealTimeBadge, { backgroundColor: theme.surface }]}>
-          <Text style={fi.mealTimeEmoji}>{MEAL_TIME_ICONS[item.mealTime]}</Text>
+          <GlyphIcon name={MEAL_TIME_GLYPHS[item.mealTime] ?? 'plate'} color={MEAL_ACCENT} size={14} inkColor={theme.textSecondary} />
           <Text style={[fi.mealTimeText, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
             {item.mealTime.toUpperCase()}
           </Text>
@@ -891,7 +914,7 @@ function FoodItemCard({ item, theme, onDelete, onUpdate }: {
               activeOpacity={0.75}
             >
               <View style={fi.macroCellTop}>
-                <Text style={fi.macroCellIcon}>{f.icon}</Text>
+                <GlyphIcon name={f.glyph} color={f.color} size={16} inkColor={theme.text} />
                 <Text style={[fi.macroCellLabel, { color: isFocused ? f.color : theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
                   {f.label}
                 </Text>
@@ -981,14 +1004,12 @@ const fi = StyleSheet.create({
   itemCard:        { marginHorizontal: 16, marginTop: 8, borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
   itemHeader:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
   mealTimeBadge:   { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  mealTimeEmoji:   { fontSize: 13 },
   mealTimeText:    { fontSize: 8, letterSpacing: 1.5 },
   itemName:        { flex: 1, fontSize: 14, letterSpacing: 0.2 },
   itemDivider:     { height: 1 },
   macroGrid:       { flexDirection: 'row', flexWrap: 'wrap' },
   macroCell:       { width: '50%', padding: 14, gap: 6, position: 'relative' },
   macroCellTop:    { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  macroCellIcon:   { fontSize: 14 },
   macroCellLabel:  { fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase' },
   macroCellInputRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   macroCellInput:  { fontSize: 24, letterSpacing: -0.5, minWidth: 50, paddingVertical: 0 },
@@ -1005,9 +1026,9 @@ const fi = StyleSheet.create({
   totalCellLabel: { fontSize: 8, letterSpacing: 1.5 },
 });
 
-function QuestionCard({ icon, iconBg, label, sub, state, onAnswer, yesColor, noColor, theme }: {
-  icon: string;
-  iconBg: string;
+function QuestionCard({ glyph, color, label, sub, state, onAnswer, yesColor, noColor, theme }: {
+  glyph: GlyphName;
+  color: string;
   label: string;
   sub: string;
   state: boolean | null;
@@ -1022,8 +1043,8 @@ function QuestionCard({ icon, iconBg, label, sub, state, onAnswer, yesColor, noC
   return (
     <View style={[qcs.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
-        <View style={[qcs.iconBubble, { backgroundColor: iconBg }]}>
-          <Text style={{ fontSize: 18 }}>{icon}</Text>
+        <View style={qcs.iconBubble}>
+          <GlyphIcon name={glyph} color={color} size={38} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[qcs.label, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{label}</Text>
@@ -1265,8 +1286,6 @@ const s = StyleSheet.create({
   logFuelBtn:     { marginHorizontal: 16, marginTop: 14, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 14 },
   logFuelBtnText: { fontSize: 12, letterSpacing: 3 },
   logFuelArrow:   { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  empty: { alignItems: 'center', paddingVertical: 48 },
-  emptyText: { fontSize: 9, letterSpacing: 3 },
   // detailed form
   detailedWrap:     { paddingBottom: 8 },
   snapRow:          { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, gap: 10 },
@@ -1281,7 +1300,6 @@ const s = StyleSheet.create({
   detailFieldLabel: { fontSize: 8, letterSpacing: 2.5, marginHorizontal: 16, marginBottom: 10 },
   mealTimeRow:      { paddingHorizontal: 16, gap: 8, marginBottom: 16 },
   mealChip:         { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderRadius: 10 },
-  mealChipEmoji:    { fontSize: 13 },
   mealChipLabel:    { fontSize: 9, letterSpacing: 1.5 },
   macroGroup:       { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   macroHairline:    { height: 1 },

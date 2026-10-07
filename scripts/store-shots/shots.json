@@ -1,0 +1,8 @@
+[
+  { "file": "home.png",       "headline": "Build habits that stick",     "sub": "Track what you start and what you quit, every day.", "color": "#C6F432" },
+  { "file": "voice.png",      "headline": "Just talk. We log it.",        "sub": "A 60-second check-in call with your coach.",          "color": "#C6F432" },
+  { "file": "challenges.png", "headline": "Join a 30-day challenge",      "sub": "No alcohol, cold showers, 2 hours of learning.",       "color": "#8B5CF6" },
+  { "file": "strength.png",   "headline": "Train with proof",            "sub": "Every workout scored. Every streak earned.",          "color": "#34C759" },
+  { "file": "fuel.png",       "headline": "Snap your meal",              "sub": "Photo in, macros out.",                                "color": "#F59E0B" },
+  { "file": "you.png",        "headline": "Earn your badges",            "sub": "Streak milestones from 3 days to 100.",                "color": "#E9B949" }
+]

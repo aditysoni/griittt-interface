@@ -160,8 +160,13 @@ async function request<T>(
       // Keep body small to avoid leaking large payloads
       // eslint-disable-next-line no-console
       console.debug('[api] request', options.method || 'GET', url, {
-        headers,
-        body: options.body ? (typeof options.body === 'string' ? options.body : '[body]') : undefined,
+        // Never print the token — dev logs get copied into chats and bug reports.
+        headers: { ...headers, ...(headers.Authorization ? { Authorization: 'Bearer …' } : {}) },
+        body: options.body
+          ? (typeof options.body === 'string'
+              ? options.body.replace(/("(?:password|newPassword|currentPassword)"\s*:\s*)"(?:[^"\\]|\\.)*"/g, '$1"…"')
+              : '[body]')
+          : undefined,
       });
     }
   } catch (e) {

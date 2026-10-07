@@ -7,7 +7,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -23,6 +22,9 @@ import { challenges, Challenge, DurationStats, tasks } from '../../lib/api';
 import { ChallengeJourney } from '../../components/ChallengeJourney';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
+import { ChallengeCover, motifFor } from '../../components/ChallengeCover';
+import { Medal } from '../../components/art/Medal';
+import { tierForDays, useShareCard } from '../../components/ShareCard';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
 
 // ── Theme rows ────────────────────────────────────────────────────────────────
@@ -69,12 +71,25 @@ function themeForDomain(domain: string): typeof THEME_ROWS[number] {
 
 const DURATION_OPTIONS = [7, 14, 21, 30, 60, 90];
 
-async function shareChallenge(c: Challenge) {
+type ShareFn = ReturnType<typeof useShareCard>['share'];
+
+// The poster is the share; the text is only what goes out on builds that
+// can't capture an image yet (see shareView).
+function shareChallenge(share: ShareFn, c: Challenge) {
+  const t = themeForDomain(c.domain);
+  if (c.status === 'completed') {
+    return share(
+      { variant: 'completed', title: c.title, color: t.dot, durationDays: c.durationDays,
+        bigNumber: c.durationDays, glyph: motifFor(c.title, t.key), tier: tierForDays(c.durationDays) },
+      { message: `🏅 ${c.title.toUpperCase()} — ${c.durationDays} DAYS DONE.\n\nEvery day, start to finish. Join me on Grittt! 🔥`, title: c.title },
+    );
+  }
   const bullets = (c.benefits ?? []).slice(0, 3).map(b => `• ${b}`).join('\n');
-  await Share.share({
-    message: `💪 ${c.title.toUpperCase()} — ${c.durationDays}-DAY CHALLENGE\n\n${bullets}\n\nJoin me on Grittt! 🔥`,
-    title: c.title,
-  }).catch(() => {});
+  return share(
+    { variant: 'challenge', title: c.title, color: t.dot, themeKey: t.key,
+      durationDays: c.durationDays, habitCategory: c.habitCategory },
+    { message: `💪 ${c.title.toUpperCase()} — ${c.durationDays}-DAY CHALLENGE\n\n${bullets}\n\nJoin me on Grittt! 🔥`, title: c.title },
+  );
 }
 
 // Instructions come from the backend (preset-seeded or stored on the challenge);
@@ -129,8 +144,9 @@ export default function ChallengesScreen() {
   const { token } = useAuth();
   const { theme } = useTheme();
   const router    = useRouter();
+  const shareCard = useShareCard();
 
-  const [list, setList]             = useState<Challenge[]>([]);
+  const [list, setList]           = useState<Challenge[]>([]);
   const [loading, setLoading]       = useState(true);
   const [loadError, setLoadError]   = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -382,9 +398,8 @@ export default function ChallengesScreen() {
                     key={c.id}
                     style={[done.row, { backgroundColor: theme.card, borderColor: theme.border }]}
                   >
-                    <View style={[done.check, { backgroundColor: theme.accent }]}>
-                      <Ionicons name="checkmark" size={13} color={theme.accentText} />
-                    </View>
+                    <Medal glyph={motifFor(c.title, t.key)} tier={tierForDays(c.durationDays)}
+                      size={38} id={`done-${c.id}`} />
                     <View style={done.body}>
                       <Text
                         numberOfLines={1}
@@ -402,6 +417,14 @@ export default function ChallengesScreen() {
                     <Text style={[done.streak, { color: t.dot, fontFamily: 'SpaceGrotesk_700Bold' }]}>
                       {c.durationDays}
                     </Text>
+                    <TouchableOpacity
+                      style={[done.share, { borderColor: theme.border }]}
+                      onPress={() => shareChallenge(shareCard.share, c)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="share-outline" size={14} color={theme.textSecondary} />
+                    </TouchableOpacity>
                   </View>
                 );
               })}
@@ -422,6 +445,7 @@ export default function ChallengesScreen() {
               challenges={items}
               theme={theme}
               onPressCard={c => setDetail(c)}
+              onShareCard={c => shareChallenge(shareCard.share, c)}
             />
           );
         })}
@@ -453,6 +477,9 @@ export default function ChallengesScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Off-screen poster that share buttons capture */}
+      {shareCard.element}
 
       {/* Detail modal */}
       <ChallengeDetailModal
@@ -575,7 +602,7 @@ export default function ChallengesScreen() {
 // ── Horizontal theme row ──────────────────────────────────────────────────────
 
 function ThemeRow({
-  label, count, accent, challenges: items, theme, onPressCard,
+  label, count, accent, challenges: items, theme, onPressCard, onShareCard,
 }: {
   label: string;
   count: number;
@@ -583,6 +610,7 @@ function ThemeRow({
   challenges: Challenge[];
   theme: AppTheme;
   onPressCard: (c: Challenge) => void;
+  onShareCard: (c: Challenge) => void;
 }) {
   return (
     <View style={tr.section}>
@@ -603,7 +631,7 @@ function ThemeRow({
         snapToInterval={CARD_W + 12}
       >
         {items.map(c => (
-          <ChallengeCard key={c.id} challenge={c} theme={theme} onPress={() => onPressCard(c)} />
+          <ChallengeCard key={c.id} challenge={c} theme={theme} onPress={() => onPressCard(c)} onShare={() => onShareCard(c)} />
         ))}
       </ScrollView>
     </View>
@@ -622,7 +650,9 @@ const tr = StyleSheet.create({
 
 // ── Challenge card (horizontal) ───────────────────────────────────────────────
 
-function ChallengeCard({ challenge: c, theme, onPress }: { challenge: Challenge; theme: any; onPress: () => void }) {
+function ChallengeCard({ challenge: c, theme, onPress, onShare }: {
+  challenge: Challenge; theme: any; onPress: () => void; onShare: () => void;
+}) {
   const t      = themeForDomain(c.domain);
   const points = (c.benefits ?? []).slice(0, 3);
 
@@ -632,17 +662,17 @@ function ChallengeCard({ challenge: c, theme, onPress }: { challenge: Challenge;
       onPress={onPress}
       activeOpacity={0.85}
     >
-      {/* Top: theme pill + duration badge */}
+      {/* Cover art, bled to the card's edges (the card clips its corners) */}
+      <View style={cc.cover}>
+        <ChallengeCover title={c.title} themeKey={t.key} color={t.dot} durationDays={c.durationDays}
+          habitCategory={c.habitCategory} width={CARD_W - 2} height={118} radius={0} />
+      </View>
+
+      {/* Theme pill */}
       <View style={cc.top}>
         <View style={[cc.themePill, { backgroundColor: t.dot + '22' }]}>
           <View style={[cc.themeDot, { backgroundColor: t.dot }]} />
           <Text style={[cc.themeLabel, { color: t.dot, fontFamily: 'Inter_900Black' }]}>{t.label}</Text>
-        </View>
-        <View style={{ flex: 1 }} />
-        <View style={[cc.durationBadge, { backgroundColor: theme.surfaceStrong }]}>
-          <Text style={[cc.durationText, { color: theme.textSecondary, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-            {c.durationDays}D
-          </Text>
         </View>
       </View>
 
@@ -670,7 +700,7 @@ function ChallengeCard({ challenge: c, theme, onPress }: { challenge: Challenge;
         </TouchableOpacity>
         <TouchableOpacity
           style={[cc.shareBtn, { borderColor: theme.border }]}
-          onPress={() => shareChallenge(c)}
+          onPress={onShare}
           activeOpacity={0.75}
         >
           <Ionicons name="share-outline" size={16} color={theme.textSecondary} />
@@ -846,9 +876,9 @@ const done = StyleSheet.create({
   list:   { gap: 8, paddingHorizontal: 16 },
   row:    {
     flexDirection: 'row', alignItems: 'center', gap: 11,
-    borderWidth: 1, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 12,
+    borderWidth: 1, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12,
   },
-  check:  { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  share:  { width: 30, height: 30, borderRadius: 9, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   body:   { flex: 1, gap: 3, minWidth: 0 },
   title:  { fontSize: 12.5, letterSpacing: 0.3 },
   meta:   { fontSize: 10, letterSpacing: 0.4 },
@@ -886,13 +916,12 @@ const ac = StyleSheet.create({
 });
 
 const cc = StyleSheet.create({
-  card:         { borderWidth: 1, borderRadius: 18, padding: 14, gap: 10, minHeight: 230, position: 'relative' },
+  card:         { borderWidth: 1, borderRadius: 18, padding: 14, gap: 10, minHeight: 330, position: 'relative', overflow: 'hidden' },
+  cover:        { marginTop: -14, marginHorizontal: -14, marginBottom: 2 },
   top:          { flexDirection: 'row', alignItems: 'center', gap: 8 },
   themePill:    { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
   themeDot:     { width: 5, height: 5, borderRadius: 3 },
   themeLabel:   { fontSize: 9, letterSpacing: 1.5 },
-  durationBadge:{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
-  durationText: { fontSize: 10, letterSpacing: 0.5 },
   title:        { fontSize: 17, letterSpacing: 0.3, lineHeight: 21 },
   points:       { gap: 6 },
   pointRow:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -968,6 +997,9 @@ function ChallengeDetailModal({
   onAbandon: (c: Challenge) => void;
 }) {
   const [stats, setStats] = useState<DurationStats | null>(null);
+  // Its own poster instance: a Modal is a separate native window, so the
+  // screen's off-screen card isn't reliably drawable while this is up.
+  const shareCard = useShareCard();
 
   // Reset + fetch the real cohort distribution whenever the modal opens.
   useEffect(() => {
@@ -1006,7 +1038,7 @@ function ChallengeDetailModal({
           </View>
           <View style={{ flex: 1 }} />
           <TouchableOpacity
-            onPress={() => shareChallenge(c)}
+            onPress={() => shareChallenge(shareCard.share, c)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={{ marginRight: 12 }}
           >
@@ -1018,6 +1050,9 @@ function ChallengeDetailModal({
         </View>
 
         <ScrollView contentContainerStyle={dm.body} showsVerticalScrollIndicator={false}>
+          <ChallengeCover title={c.title} themeKey={t.key} color={t.dot} durationDays={c.durationDays}
+            habitCategory={c.habitCategory} width={SCREEN_W - 48} height={170} radius={16} />
+
           {/* Title */}
           <Text style={[dm.title, { color: theme.text, fontFamily: 'Inter_900Black' }]}>
             {c.title.toUpperCase()}
@@ -1121,6 +1156,7 @@ function ChallengeDetailModal({
             </TouchableOpacity>
           )}
         </ScrollView>
+        {shareCard.element}
       </View>
     </Modal>
   );

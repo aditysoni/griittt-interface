@@ -10,3 +10,7 @@ node_modules
 .env 
 # Expo local build/dev cache — never committed
 .expo/
+.env*.local
+scripts/store-shots/in/*
+!scripts/store-shots/in/.gitkeep
+scripts/store-shots/out/

@@ -17,6 +17,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
+import { useReminderSync } from '../../lib/useReminders';
+import { ReminderPrompt } from '../../components/ReminderPrompt';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -24,6 +26,17 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { DaySelector } from '../../components/DaySelector';
 import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
+import { GlyphIcon } from '../../components/art/GlyphIcon';
+import { EmptyArt } from '../../components/art/Spot';
+import { GlyphName } from '../../components/art/glyphs';
+
+// CONTROL_PRESETS (lib/api) carries emoji; the picker draws kit glyphs instead,
+// since emoji render differently on every phone.
+const PRESET_GLYPHS: Record<string, GlyphName> = {
+  'Cigarettes': 'flame', 'Alcohol': 'glass', 'Masturbation': 'shield',
+  'Instagram / Reels': 'phone', 'Gambling': 'chart', 'Junk Food': 'burger',
+  'Social Media': 'phone', 'Caffeine': 'bolt',
+};
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
 import { VoiceChat } from '../../components/voice/VoiceChat';
@@ -366,6 +379,10 @@ export default function HabitsScreen() {
 
   const router = useRouter();
 
+  // Reminders follow today's habits: logging one cancels today's nudge, and an
+  // open streak turns tonight's into a streak alert. Only today's list counts.
+  const { resync: resyncReminders } = useReminderSync(habitList, isToday && !loading && !loadError);
+
   if (loading) return <LoadingScreen />;
 
   return (
@@ -418,6 +435,8 @@ export default function HabitsScreen() {
         <View style={s.momentumWrap}>
           <MomentumPill score={overallScore} theme={theme} />
         </View>
+
+        <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
 
         {/* ── The Mirror entry card ── */}
         <Pressable
@@ -508,11 +527,16 @@ export default function HabitsScreen() {
             onRetry={() => { setLoading(true); load(selectedDate).finally(() => setLoading(false)); }}
           />
         ) : visibleHabits.length === 0 ? (
-          <View style={s.empty}>
-            <Text style={[s.emptyText, { color: theme.textSecondary, fontFamily: 'Inter_400Regular' }]}>
-              No {isControl ? 'control' : 'build'} habits yet.{'\n'}Tap + to add one.
-            </Text>
-          </View>
+          <EmptyArt
+            glyph={isControl ? 'shield' : 'target'}
+            color={theme.accent}
+            title={isControl ? 'No control habits yet' : 'No build habits yet'}
+            body={isControl
+              ? "Name one thing you're cutting out. Tap + to add it."
+              : "Pick one thing you'll do every day. Tap + to add it."}
+            textColor={theme.text}
+            subColor={theme.textSecondary}
+          />
         ) : (
           visibleHabits.map(habit => (
             <HabitRow
@@ -631,7 +655,12 @@ export default function HabitsScreen() {
                         onPress={() => { setNewName(p.name); setNewUnit(p.unit); }}
                         activeOpacity={0.7}
                       >
-                        <Text style={s.presetIcon}>{p.icon}</Text>
+                        <GlyphIcon
+                          name={PRESET_GLYPHS[p.name] ?? 'shield'}
+                          color="#E84A4A"
+                          size={15}
+                          inkColor={active ? theme.bg : theme.textSecondary}
+                        />
                         <Text style={[s.presetText, {
                           color: active ? theme.bg : theme.textSecondary,
                           fontFamily: 'Inter_700Bold',
@@ -1082,12 +1111,15 @@ function HabitDetailModal({ habit, token, theme, onClose, onChanged }: {
                 </View>
                 <View style={[hd.statSep, { backgroundColor: theme.border }]} />
                 <View style={hd.statCell}>
-                  <Text style={[hd.statVal, {
-                    color: habit.streak > 0 ? '#F59E0B' : theme.textMuted,
-                    fontFamily: 'SpaceGrotesk_700Bold',
-                  }]}>
-                    {habit.streak > 0 ? `🔥 ${habit.streak}` : '—'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {habit.streak > 0 && <GlyphIcon name="flame" color="#F59E0B" size={20} inkColor={theme.text} />}
+                    <Text style={[hd.statVal, {
+                      color: habit.streak > 0 ? '#F59E0B' : theme.textMuted,
+                      fontFamily: 'SpaceGrotesk_700Bold',
+                    }]}>
+                      {habit.streak > 0 ? habit.streak : '—'}
+                    </Text>
+                  </View>
                   <Text style={[hd.statLabel, { color: theme.textMuted, fontFamily: 'Inter_700Bold' }]}>
                     STREAK
                   </Text>
@@ -1395,7 +1427,7 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected
           {/* Streak — hide when Y is active (failed = no streak credit) */}
           {habit.streak > 0 && !yActive && (
             <View style={s.streakBadge}>
-              <Text style={{ fontSize: 10 }}>🔥</Text>
+              <GlyphIcon name="flame" color="#F59E0B" size={12} inkColor={theme.textTertiary} />
               <Text style={[s.streakText, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>
                 {habit.streak}
               </Text>
@@ -1495,8 +1527,6 @@ const s = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 12 },
   sectionTitle:  { fontSize: 9, letterSpacing: 3 },
   sectionCount:  { fontSize: 9 },
-  empty:         { alignItems: 'center', paddingVertical: 40 },
-  emptyText:     { fontSize: 13, textAlign: 'center', lineHeight: 20, opacity: 0.5 },
 
   // Habit card — Warm Coach style
   habitCard:     {
@@ -1519,7 +1549,6 @@ const s = StyleSheet.create({
   // Add-habit modal extras
   presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   presetChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 10 },
-  presetIcon: { fontSize: 13 },
   presetText: { fontSize: 9, letterSpacing: 1.5 },
   trackToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, borderWidth: 1, borderRadius: 10, marginTop: 4, marginBottom: 12 },
   trackCheckbox: { width: 18, height: 18, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },

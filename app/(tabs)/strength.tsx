@@ -18,6 +18,9 @@ import { ErrorState } from '../../components/ErrorState';
 import { DaySelector } from '../../components/DaySelector';
 import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
+import { GlyphIcon } from '../../components/art/GlyphIcon';
+import { EmptyArt } from '../../components/art/Spot';
+import { GlyphName } from '../../components/art/glyphs';
 
 const RATING_LABELS = ['Rest','Very light','Light','Easy','Moderate','Medium','Good','Strong','Very strong','Excellent','Elite'];
 
@@ -38,11 +41,18 @@ const BODY_PART_COLORS: Record<string, string> = {
   cardio:    '#34C759',
 };
 
-const TRAINING_TYPES: { key: TrainingType; label: string; icon: string; sub: string; tint: string }[] = [
-  { key: 'gym',    label: 'GYM',        icon: '🏋️', sub: 'Pick a body part', tint: '#EAF2FF' },
-  { key: 'sports', label: 'SPORTS',     icon: '🏀', sub: 'Pick a sport',      tint: '#FFF1E5' },
-  { key: 'cardio', label: 'RUN / WALK', icon: '🏃', sub: 'Time & distance',   tint: '#E2F7EC' },
+// Icons are kit glyphs, not emoji: emoji render differently on every phone.
+const TRAINING_TYPES: { key: TrainingType; label: string; glyph: GlyphName; sub: string; color: string }[] = [
+  { key: 'gym',    label: 'GYM',        glyph: 'dumbbell', sub: 'Pick a body part', color: '#4D96FF' },
+  { key: 'sports', label: 'SPORTS',     glyph: 'whistle',  sub: 'Pick a sport',     color: '#F0A12E' },
+  { key: 'cardio', label: 'RUN / WALK', glyph: 'runner',   sub: 'Time & distance',  color: '#34C759' },
 ];
+
+// BODY_PARTS (lib/api) still carries emoji for other callers; this screen draws glyphs.
+const BODY_PART_GLYPHS: Record<string, GlyphName> = {
+  chest: 'shield', back: 'peak', shoulders: 'bolt', legs: 'runner',
+  biceps: 'dumbbell', triceps: 'flame', abs: 'target', cardio: 'runner',
+};
 
 const RATING_TIERS = [
   { upTo: 2,  label: 'WRECKED', color: '#E84A4A', copy: 'Tough one. Recovery is the work today.' },
@@ -388,8 +398,8 @@ export default function StrengthScreen() {
                     onPress={() => setTrainingType(active ? null : tt.key)}
                     activeOpacity={0.7}
                   >
-                    <View style={[s.trainingIconBubble, { backgroundColor: theme.isDark ? '#2A2A2A' : tt.tint }]}>
-                      <Text style={s.trainingIcon}>{tt.icon}</Text>
+                    <View style={s.trainingIconBubble}>
+                      <GlyphIcon name={tt.glyph} color={tt.color} size={44} />
                     </View>
                     <Text style={[s.trainingLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{tt.label}</Text>
                     <Text style={[s.trainingSub, { color: theme.textSecondary, fontFamily: 'Inter_500Medium' }]}>{tt.sub}</Text>
@@ -415,8 +425,8 @@ export default function StrengthScreen() {
                         {/* Colored top strip */}
                         <View style={[s.bodyCardAccent, { backgroundColor: ac }]} />
                         <View style={s.bodyCardInner}>
-                          <View style={[s.bodyIconBubble, { backgroundColor: ac + '22' }]}>
-                            <Text style={s.bodyIcon}>{bp.icon}</Text>
+                          <View style={s.bodyIconBubble}>
+                            <GlyphIcon name={BODY_PART_GLYPHS[bp.key] ?? 'dumbbell'} color={ac} size={42} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[s.bodyLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{bp.label}</Text>
@@ -519,7 +529,14 @@ export default function StrengthScreen() {
 
         {/* Read-only state for past days */}
         {!isToday && logs.length === 0 && (
-          <View style={s.empty}><Text style={[s.emptyText, { color: theme.textSecondary }]}>NO ACTIVITY DATA FOR THIS DAY</Text></View>
+          <EmptyArt
+            glyph="dumbbell"
+            color={theme.accent}
+            title="No session this day"
+            body="Rest days count. Today's still yours to log."
+            textColor={theme.text}
+            subColor={theme.textSecondary}
+          />
         )}
 
         {logs.length > 0 && (
@@ -542,7 +559,13 @@ export default function StrengthScreen() {
           <View style={[ef.sheet, { backgroundColor: theme.cardElevated }]}>
             <View style={[ef.handle, { backgroundColor: theme.border }]} />
             <View style={ef.header}>
-              <Text style={ef.headerIcon}>{activeBodyPartMeta?.icon}</Text>
+              {!!activeBodyPart && (
+                <GlyphIcon
+                  name={BODY_PART_GLYPHS[activeBodyPart] ?? 'dumbbell'}
+                  color={BODY_PART_COLORS[activeBodyPart] ?? '#22A664'}
+                  size={30}
+                />
+              )}
               <Text style={[ef.headerTitle, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{activeBodyPartMeta?.label}</Text>
               <View style={{ flex: 1 }} />
               <TouchableOpacity onPress={() => setActiveBodyPart(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -732,19 +755,22 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
   const exercises = Array.isArray(log.exercises) ? log.exercises : [];
 
   // Top label
-  let topIcon = '';
+  let topIcon: { glyph: GlyphName; color: string } | null = null;
   let topLabel = '';
   if (isQuick) { topLabel = 'QUICK LOG'; }
-  else if (log.category === 'cardio')  { topIcon = '🏃'; topLabel = (log.activity ?? 'CARDIO').toUpperCase(); }
-  else if (log.category === 'games')   { topIcon = '🏀'; topLabel = (log.activity ?? 'SPORT').toUpperCase(); }
-  else if (bpMeta) { topIcon = bpMeta.icon; topLabel = bpMeta.label; }
+  else if (log.category === 'cardio')  { topIcon = { glyph: 'runner',  color: '#34C759' }; topLabel = (log.activity ?? 'CARDIO').toUpperCase(); }
+  else if (log.category === 'games')   { topIcon = { glyph: 'whistle', color: '#F0A12E' }; topLabel = (log.activity ?? 'SPORT').toUpperCase(); }
+  else if (bpMeta) {
+    topIcon = { glyph: BODY_PART_GLYPHS[bpMeta.key] ?? 'dumbbell', color: BODY_PART_COLORS[bpMeta.key] ?? '#22A664' };
+    topLabel = bpMeta.label;
+  }
   else { topLabel = (log.category ?? 'SESSION').toUpperCase(); }
 
   return (
     <View style={[sc.card, { borderColor: theme.border }]}>
       <View style={sc.header}>
         <View style={[sc.badge, { backgroundColor: theme.surfaceStrong }]}>
-          {!!topIcon && <Text style={sc.badgeIcon}>{topIcon}</Text>}
+          {!!topIcon && <GlyphIcon name={topIcon.glyph} color={topIcon.color} size={14} inkColor={theme.text} />}
           <Text style={[sc.badgeText, { color: theme.text, fontFamily: 'Inter_700Bold' }]}>{topLabel}</Text>
         </View>
         <View style={{ flex: 1 }} />
@@ -835,7 +861,6 @@ const s = StyleSheet.create({
   trainingRow:    { flexDirection: 'row', paddingHorizontal: 14, gap: 8 },
   trainingCard:   { flex: 1, borderWidth: 1, borderRadius: 14, padding: 14, alignItems: 'center', gap: 6 },
   trainingIconBubble: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  trainingIcon:   { fontSize: 22 },
   trainingLabel:  { fontSize: 11, letterSpacing: 2 },
   trainingSub:    { fontSize: 8, letterSpacing: 0.5, textAlign: 'center' },
 
@@ -845,7 +870,6 @@ const s = StyleSheet.create({
   bodyCardAccent: { height: 4 },
   bodyCardInner:  { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   bodyIconBubble: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  bodyIcon:       { fontSize: 22 },
   bodyLabel:      { fontSize: 12, letterSpacing: 0.5 },
   bodySubLabel:   { fontSize: 10, marginTop: 2 },
 
@@ -867,8 +891,6 @@ const s = StyleSheet.create({
   sectionHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, paddingTop: 20 },
   sectionTitle:   { fontSize: 9, letterSpacing: 3 },
   sectionCount:   { fontSize: 9 },
-  empty:          { alignItems: 'center', paddingVertical: 48 },
-  emptyText:      { fontSize: 9, letterSpacing: 3 },
 });
 
 function sscDayLetter(dateStr: string) {
@@ -989,7 +1011,6 @@ const ef = StyleSheet.create({
   sheet:           { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, maxHeight: '92%' },
   handle:          { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
   header:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
-  headerIcon:      { fontSize: 22 },
   headerTitle:     { fontSize: 16, letterSpacing: 3 },
   label:           { fontSize: 8, letterSpacing: 2.5, paddingHorizontal: 20, marginTop: 14, marginBottom: 8 },
   suggestRow:      { paddingHorizontal: 20, gap: 8 },
@@ -1020,7 +1041,6 @@ const sc = StyleSheet.create({
   card:       { marginHorizontal: 16, marginTop: 10, borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
   header:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
   badge:      { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeIcon:  { fontSize: 12 },
   badgeText:  { fontSize: 9, letterSpacing: 1.5 },
   time:       { fontSize: 10, letterSpacing: 0.5 },
   scorePill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },

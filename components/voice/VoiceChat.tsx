@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
+import { COACH_WARM, CoachEmblem } from './CoachEmblem';
 import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
 
@@ -70,6 +71,9 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
   const [speakerOn, setSpeakerOn] = useState(true);
+  /** Off by default: the check-in is a call, not a chat. Captions are opt-in. */
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
   const [ended, setEnded] = useState(false);
   /** The coach's reply has arrived but its voice hasn't started — show typing dots. */
   const [awaitingVoice, setAwaitingVoice] = useState(false);
@@ -488,6 +492,14 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     if (!next && phaseRef.current === 'speaking') skipSpeech();
   }
 
+  // A call timer, like a phone call. Counts while the sheet is open and not reviewing.
+  useEffect(() => {
+    if (!visible) { setCallSeconds(0); return; }
+    if (phase === 'review') return;
+    const t = setInterval(() => setCallSeconds(n => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [visible, phase === 'review']);
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   const orbLabel =
@@ -497,6 +509,17 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     canRetry ? 'Tap to try again' :
     micOk.current ? 'Tap to talk' : 'Type your answer below';
 
+  /** The big line under the coach, like a call screen's status. */
+  const status =
+    phase === 'starting' ? 'Connecting…' :
+    phase === 'speaking' || awaitingVoice ? 'Coach is talking' :
+    phase === 'listening' ? 'Your turn' :
+    phase === 'thinking' ? 'Thinking…' :
+    canRetry ? 'Connection hiccup' : 'Paused';
+  const clock = `${Math.floor(callSeconds / 60)}:${String(callSeconds % 60).padStart(2, '0')}`;
+  // Muted with no captions would be a silent call — show the words instead.
+  const transcriptOn = showTranscript || !speakerOn;
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <View style={[c.sheet, { backgroundColor: theme.bg }]}>
@@ -504,8 +527,10 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
           <Text style={[c.title, { color: theme.text }]}>{phase === 'review' ? 'CHECK THIS' : 'CHECK-IN'}</Text>
           <View style={c.headerRight}>
             {phase !== 'review' && (
-              <TouchableOpacity onPress={toggleSpeaker} hitSlop={12} accessibilityLabel={speakerOn ? 'Mute the coach' : 'Unmute the coach'}>
-                <Ionicons name={speakerOn ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={theme.textSecondary} />
+              <TouchableOpacity onPress={() => setShowTranscript(v => !v)} hitSlop={12}
+                accessibilityLabel={transcriptOn ? 'Hide transcript' : 'Show transcript'}>
+                <Ionicons name={transcriptOn ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={20}
+                  color={transcriptOn ? theme.text : theme.textSecondary} />
               </TouchableOpacity>
             )}
             <TouchableOpacity onPress={close} hitSlop={12} accessibilityLabel="Close">
@@ -525,26 +550,48 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
           />
         ) : (
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView
-              ref={scroll}
-              contentContainerStyle={c.thread}
-              onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-              keyboardShouldPersistTaps="handled"
-            >
-              {messages.map((m, i) => <Bubble key={i} msg={m} theme={theme} />)}
-              {phase === 'listening' && !!partial && <Bubble msg={{ role: 'user', text: partial }} theme={theme} live />}
-              {(phase === 'thinking' || phase === 'starting' || awaitingVoice) && (
-                <View style={[c.bubble, c.coach, { backgroundColor: theme.card, borderColor: theme.border }]}>
-                  <ActivityIndicator size="small" color={theme.textSecondary} />
-                </View>
-              )}
-            </ScrollView>
+            {transcriptOn ? (
+              <ScrollView
+                ref={scroll}
+                contentContainerStyle={c.thread}
+                onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+                keyboardShouldPersistTaps="handled"
+              >
+                {messages.map((m, i) => <Bubble key={i} msg={m} theme={theme} />)}
+                {phase === 'listening' && !!partial && <Bubble msg={{ role: 'user', text: partial }} theme={theme} live />}
+                {(phase === 'thinking' || phase === 'starting' || awaitingVoice) && (
+                  <View style={[c.bubble, c.coach, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                    <ActivityIndicator size="small" color={theme.textSecondary} />
+                  </View>
+                )}
+              </ScrollView>
+            ) : (
+              <View style={c.stage}>
+                <Text style={[c.callName, { color: theme.text }]}>Grittt Coach</Text>
+                <Text style={[c.callClock, { color: theme.textSecondary }]}>{clock}</Text>
+                <Orb phase={phase} theme={theme} onPress={onOrb} big
+                  disabled={phase === 'thinking' || phase === 'starting' || (phase === 'idle' && !micOk.current && !canRetry)} />
+                <Text style={[c.callStatus, { color: theme.text }]}>{status}</Text>
+                <Text style={[c.orbLabel, { color: theme.textSecondary }]}>{orbLabel}</Text>
+                {pending > 0 && (
+                  <View style={[c.chip, { backgroundColor: theme.accentSoft }]}>
+                    <Ionicons name="checkmark-circle" size={14} color={theme.text} />
+                    <Text style={[c.chipText, { color: theme.text }]}>{pending} captured</Text>
+                  </View>
+                )}
+              </View>
+            )}
 
-            <View style={[c.dock, { borderTopColor: theme.border }]}>
+            <View style={[c.dock, transcriptOn && { borderTopColor: theme.border, borderTopWidth: 1 }]}>
               {!!notice && <Text style={[c.notice, { color: theme.warning }]}>{notice}</Text>}
 
-              <Orb phase={phase} theme={theme} onPress={onOrb} disabled={phase === 'thinking' || phase === 'starting' || (phase === 'idle' && !micOk.current && !canRetry)} />
-              <Text style={[c.orbLabel, { color: theme.textSecondary }]}>{orbLabel}</Text>
+              {transcriptOn && (
+                <>
+                  <Orb phase={phase} theme={theme} onPress={onOrb}
+                    disabled={phase === 'thinking' || phase === 'starting' || (phase === 'idle' && !micOk.current && !canRetry)} />
+                  <Text style={[c.orbLabel, { color: theme.textSecondary }]}>{orbLabel}</Text>
+                </>
+              )}
 
               {typing && (
                 <View style={[c.typeRow, { borderColor: theme.border, backgroundColor: theme.surface }]}>
@@ -557,6 +604,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
                     onSubmitEditing={sendTyped}
                     returnKeyType="send"
                     maxLength={600}
+                    autoFocus
                   />
                   <TouchableOpacity onPress={sendTyped} disabled={!typed.trim() || phase === 'thinking'} hitSlop={8}>
                     <Ionicons name="arrow-up-circle" size={28} color={typed.trim() && phase !== 'thinking' ? theme.accent : theme.textTertiary} />
@@ -564,20 +612,15 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
                 </View>
               )}
 
-              <View style={c.actions}>
-                <TouchableOpacity style={[c.ghost, { borderColor: theme.border }]} onPress={() => setTyping(t => !t)}>
-                  <Ionicons name={typing ? 'mic-outline' : 'create-outline'} size={14} color={theme.text} />
-                  <Text style={[c.ghostText, { color: theme.text }]}>{typing ? 'HIDE KEYBOARD' : 'TYPE'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[c.fill, { backgroundColor: pending ? theme.accent : theme.surfaceStrong }]}
-                  onPress={() => toReview(false)}
-                  disabled={phase === 'thinking' || phase === 'starting'}
-                >
-                  <Text style={[c.fillText, { color: pending ? theme.accentText : theme.textSecondary }]}>
-                    {pending ? `REVIEW ${pending}` : 'FINISH'}
-                  </Text>
-                </TouchableOpacity>
+              {/* Call controls: mute · end · keyboard */}
+              <View style={c.controls}>
+                <CallButton icon={speakerOn ? 'volume-high' : 'volume-mute'} label={speakerOn ? 'Speaker' : 'Muted'}
+                  onPress={toggleSpeaker} theme={theme} on={!speakerOn} />
+                <CallButton icon="call" label={pending ? `End · review ${pending}` : 'End'}
+                  onPress={() => toReview(false)} theme={theme} end
+                  disabled={phase === 'thinking' || phase === 'starting'} />
+                <CallButton icon="keypad" label={typing ? 'Hide' : 'Type'}
+                  onPress={() => setTyping(t => !t)} theme={theme} on={typing} />
               </View>
             </View>
           </KeyboardAvoidingView>
@@ -605,7 +648,24 @@ function Bubble({ msg, theme, live }: { msg: VoiceChatMsg; theme: AppTheme; live
   );
 }
 
-function Orb({ phase, theme, onPress, disabled }: { phase: Phase; theme: AppTheme; onPress: () => void; disabled: boolean }) {
+function CallButton({ icon, label, onPress, theme, on, end, disabled }: {
+  icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; theme: AppTheme;
+  on?: boolean; end?: boolean; disabled?: boolean;
+}) {
+  const bg = end ? theme.danger : on ? theme.text : theme.surfaceStrong;
+  const fg = end ? '#FFFFFF' : on ? theme.bg : theme.text;
+  return (
+    <View style={c.callBtnWrap}>
+      <TouchableOpacity onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
+        style={[c.callBtn, { backgroundColor: bg, opacity: disabled ? 0.5 : 1 }]}>
+        <Ionicons name={icon} size={24} color={fg} style={end ? { transform: [{ rotate: '135deg' }] } : undefined} />
+      </TouchableOpacity>
+      <Text style={[c.callBtnText, { color: theme.textSecondary }]} numberOfLines={1}>{label}</Text>
+    </View>
+  );
+}
+
+function Orb({ phase, theme, onPress, disabled, big }: { phase: Phase; theme: AppTheme; onPress: () => void; disabled: boolean; big?: boolean }) {
   const pulse = useRef(new Animated.Value(0)).current;
   const active = phase === 'speaking' || phase === 'listening';
   useEffect(() => {
@@ -621,20 +681,28 @@ function Orb({ phase, theme, onPress, disabled }: { phase: Phase; theme: AppThem
   const icon = phase === 'speaking' ? 'volume-high' : listening ? 'mic' : 'mic-outline';
 
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={c.orbWrap} accessibilityRole="button"
+    <Pressable onPress={onPress} disabled={disabled} style={[c.orbWrap, big && c.orbWrapBig]} accessibilityRole="button"
       accessibilityLabel={phase === 'speaking' ? 'Skip' : listening ? 'Done speaking' : 'Talk'}>
       {active && (
-        <Animated.View style={[c.orbRing, {
-          backgroundColor: listening ? theme.accent : theme.text,
+        <Animated.View style={[c.orbRing, big && c.orbRingBig, {
+          // The big emblem's halo takes the glyph's colour: brass for the coach, accent for you.
+          backgroundColor: listening ? theme.accent : big ? COACH_WARM : theme.text,
           opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0] }),
           transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.7] }) }],
         }]} />
       )}
-      <View style={[c.orbCore, { backgroundColor: core, opacity: disabled ? 0.5 : 1 }]}>
-        {phase === 'thinking' || phase === 'starting'
-          ? <ActivityIndicator color={theme.text} />
-          : <Ionicons name={icon} size={28} color={glyph} />}
-      </View>
+      {big ? (
+        // Thinking already reads as "wait" via the spinner; dimming the disc too would make it look broken.
+        <View style={{ opacity: disabled && phase !== 'thinking' && phase !== 'starting' ? 0.5 : 1 }}>
+          <CoachEmblem phase={phase} accent={theme.accent} size={140} />
+        </View>
+      ) : (
+        <View style={[c.orbCore, { backgroundColor: core, opacity: disabled ? 0.5 : 1 }]}>
+          {phase === 'thinking' || phase === 'starting'
+            ? <ActivityIndicator color={theme.text} />
+            : <Ionicons name={icon} size={28} color={glyph} />}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -651,7 +719,21 @@ const c = StyleSheet.create({
   user:        { alignSelf: 'flex-end', borderTopRightRadius: 4 },
   bubbleText:  { fontFamily: 'Inter_500Medium', fontSize: 15, lineHeight: 21 },
 
-  dock:        { borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 28, alignItems: 'center' },
+  dock:        { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 28, alignItems: 'center' },
+
+  stage:       { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  callName:    { fontFamily: 'Inter_700Bold', fontSize: 22 },
+  callClock:   { fontFamily: 'Inter_500Medium', fontSize: 14, marginTop: 4, marginBottom: 28, fontVariant: ['tabular-nums'] },
+  callStatus:  { fontFamily: 'Inter_700Bold', fontSize: 17, marginTop: 24 },
+  chip:        { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, marginTop: 10 },
+  chipText:    { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  orbWrapBig:  { width: 220, height: 220 },
+  orbRingBig:  { width: 150, height: 150, borderRadius: 75 },
+
+  controls:    { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-start' },
+  callBtnWrap: { alignItems: 'center', width: 96 },
+  callBtn:     { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  callBtnText: { fontFamily: 'Inter_600SemiBold', fontSize: 11, marginTop: 8 },
   notice:      { fontFamily: 'Inter_600SemiBold', fontSize: 12, marginBottom: 10, textAlign: 'center' },
   orbWrap:     { width: 110, height: 110, alignItems: 'center', justifyContent: 'center' },
   orbRing:     { position: 'absolute', width: 76, height: 76, borderRadius: 38 },
@@ -661,9 +743,4 @@ const c = StyleSheet.create({
   typeRow:     { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingLeft: 12, paddingRight: 6, marginBottom: 12 },
   typeInput:   { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 15, paddingVertical: 12 },
 
-  actions:     { alignSelf: 'stretch', flexDirection: 'row', gap: 10 },
-  ghost:       { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 14, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  ghostText:   { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 2.5 },
-  fill:        { flex: 1.4, paddingVertical: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  fillText:    { fontFamily: 'Inter_900Black', fontSize: 11, letterSpacing: 3 },
 });

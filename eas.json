@@ -8,20 +8,20 @@
       "developmentClient": true,
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online" }
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a" }
     },
     "development-voice": {
       "extends": "development",
-      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1" }
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1", "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a" }
     },
     "preview-voice": {
       "extends": "preview",
-      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1" }
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "GRITTT_VOICE": "1", "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a" }
     },
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online" }
+      "env": { "EXPO_PUBLIC_API_BASE": "https://grittt.online", "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a" }
     },
     "production": {
       "autoIncrement": true,

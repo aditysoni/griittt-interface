@@ -9,6 +9,8 @@ import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Alert } from 'react-native';
 import { mirror, MirrorPayload, MirrorTrait } from '../../lib/api';
+import { Medal } from '../../components/art/Medal';
+import { earnedMilestone } from '../../components/badges/milestones';
 
 type Preview = 'forming' | 'teaser' | 'full' | undefined;
 
@@ -140,13 +142,16 @@ function Teaser({ data, theme, s, onUpgrade, unlocking }: any) {
 function Full({ data, theme, s, horizon, setHorizon }: any) {
   const d: MirrorPayload = data;
   const sel = d.projection?.horizons.find(h => h.k === horizon) ?? d.projection?.horizons[0];
+  // Highest streak badge ever earned — judged on best, so it survives a reset.
+  const badge = earnedMilestone(Math.max(d.stats!.streak.best, d.stats!.streak.current));
   return (
     <View>
       <Hero hero={d.hero} theme={theme} s={s} />
 
       {/* Stat trio */}
       <View style={s.trio}>
-        <Stat s={s} theme={theme} big={`${d.stats!.streak.current}`} unit="DAY STREAK" note={`Best yet: ${d.stats!.streak.best}`} />
+        <Stat s={s} theme={theme} big={`${d.stats!.streak.current}`} unit="DAY STREAK" note={`Best yet: ${d.stats!.streak.best}`}
+          medal={badge && <Medal glyph={badge.glyph} tier={badge.tier} size={24} id="mirror-streak" />} />
         <Stat s={s} theme={theme} big={`${d.stats!.perfectDays.count}`} unit={`/${d.stats!.perfectDays.of} PERFECT`} note={deltaNote(d.stats!.perfectDays.delta)} />
         {d.stats!.bounceBack
           ? <Stat s={s} theme={theme} big={`~${d.stats!.bounceBack.days}`} unit="BOUNCE-BACK" note={d.stats!.bounceBack.was ? `Was ${d.stats!.bounceBack.was}d` : d.stats!.bounceBack.caption} />
@@ -252,9 +257,12 @@ function Hero({ hero, theme, s }: any) {
 const Chip = ({ s, v, k }: any) => (
   <View style={s.chip}><Text style={s.chipV}>{v}</Text><Text style={s.chipK}>{k}</Text></View>
 );
-const Stat = ({ s, theme, big, unit, note }: any) => (
+const Stat = ({ s, theme, big, unit, note, medal }: any) => (
   <View style={[s.card, s.statCard]}>
-    <Text style={s.statBig}>{big}</Text>
+    <View style={s.statTop}>
+      <Text style={s.statBig}>{big}</Text>
+      {medal}
+    </View>
     <Text style={s.mono}>{unit}</Text>
     <Text style={[s.statNote, { color: theme.textTertiary }]} numberOfLines={1}>{note}</Text>
   </View>
@@ -372,6 +380,7 @@ function makeStyles(t: AppTheme) {
 
     trio: { flexDirection: 'row', gap: 8, marginTop: 16 },
     statCard: { flex: 1, padding: 13 },
+    statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     statBig: { fontFamily: 'BricolageGrotesque_800ExtraBold', fontSize: 30, color: t.text },
     statNote: { fontFamily: 'Inter_500Medium', fontSize: 10, marginTop: 4 },
 
