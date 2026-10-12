@@ -29,6 +29,7 @@ import { cancelAll as cancelReminders, onReminderTap } from '../lib/reminders';
 import { identify, screen, track } from '../lib/analytics';
 import { initMonitoring, setMonitoringUser } from '../lib/monitoring';
 import { markFirstSeen } from '../lib/review';
+import { checkInstallReferrer, setPendingInvite, takePendingInvite } from '../lib/invites';
 
 // Before anything renders: crash reporting and the first-seen date for review timing.
 initMonitoring();
@@ -58,6 +59,17 @@ function InitialLayout() {
     if (!isLoading && !user) cancelReminders();
   }, [user, isLoading]);
 
+  // Installed from an invite link? The Play Store hands the code over once.
+  useEffect(() => { checkInstallReferrer(); }, []);
+
+  // A waiting invite (from a link opened while signed out, or from the install) is
+  // shown as soon as the person is signed in and onboarded.
+  useEffect(() => {
+    if (isLoading || !introPlayed || !user?.onboardingDone || segments[0] === 'c') return;
+    takePendingInvite().then(code => { if (code) router.push(`/c/${code}` as any); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, introPlayed, user?.onboardingDone]);
+
   // Tapping a reminder opens the home tab, where today's habits are.
   useEffect(() => {
     if (isLoading || !user?.onboardingDone) return;
@@ -68,6 +80,10 @@ function InitialLayout() {
     if (isLoading) return;
     const inAuth = segments[0] === '(auth)';
     const onOnboarding = segments[1] === 'onboarding';
+
+    // An invite link opened before the person can accept it (signed out, or still
+    // onboarding): keep the code, and bring them back to it once they're in.
+    if (segments[0] === 'c' && (!user || !user.onboardingDone) && segments[1]) setPendingInvite(String(segments[1]));
 
     if (!user) {
       // Not logged in — land on the LOGIN screen. Returning users (the common

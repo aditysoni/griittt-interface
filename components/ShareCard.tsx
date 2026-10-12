@@ -124,7 +124,8 @@ export const ShareCard = forwardRef<View, ShareCardProps>(function ShareCard(p, 
         />
         <Text style={st.wordmark}>GRITTT</Text>
         <View style={{ flex: 1 }} />
-        {!!p.footnote && <Text style={st.footnote}>{p.footnote.toUpperCase()}</Text>}
+        {/* Where to get the app, so the image works on its own (stories, forwards). */}
+        <Text style={st.footnote}>{(p.footnote ?? 'Get it on Google Play · grittt.online').toUpperCase()}</Text>
       </View>
     </View>
   );

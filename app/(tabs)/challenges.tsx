@@ -24,6 +24,10 @@ import { ErrorState } from '../../components/ErrorState';
 import { ChallengeCover, motifFor } from '../../components/ChallengeCover';
 import { Medal } from '../../components/art/Medal';
 import { tierForDays, useShareCard } from '../../components/ShareCard';
+import { BuddyStrip } from '../../components/challenges/BuddyStrip';
+import { inviteFriend } from '../../lib/invites';
+
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.grittt.app';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
@@ -75,20 +79,34 @@ type ShareFn = ReturnType<typeof useShareCard>['share'];
 
 // The poster is the share; the text is only what goes out on builds that
 // can't capture an image yet (see shareView).
-function shareChallenge(share: ShareFn, c: Challenge) {
+function shareChallenge(share: ShareFn, c: Challenge, token?: string | null) {
   const t = themeForDomain(c.domain);
+  // In it together? Offer the invite link (joins them to this challenge as your buddy)
+  // alongside the poster.
+  if (token && c.joined && c.status === 'active') {
+    Alert.alert('Share this challenge', undefined, [
+      { text: 'Invite a friend to join', onPress: () => { inviteFriend(token, c).catch(e => Alert.alert("Couldn't create the invite", e?.message ?? 'Try again.')); } },
+      { text: 'Share as an image', onPress: () => { sharePoster(share, c, t); } },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+    return;
+  }
+  return sharePoster(share, c, t);
+}
+
+function sharePoster(share: ShareFn, c: Challenge, t: ReturnType<typeof themeForDomain>) {
   if (c.status === 'completed') {
     return share(
       { variant: 'completed', title: c.title, color: t.dot, durationDays: c.durationDays,
         bigNumber: c.durationDays, glyph: motifFor(c.title, t.key), tier: tierForDays(c.durationDays) },
-      { message: `🏅 ${c.title.toUpperCase()} — ${c.durationDays} DAYS DONE.\n\nEvery day, start to finish. Join me on Grittt! 🔥`, title: c.title },
+      { message: `🏅 ${c.title.toUpperCase()} — ${c.durationDays} DAYS DONE.\n\nEvery day, start to finish. Join me on Grittt! 🔥\n${PLAY_URL}`, title: c.title },
     );
   }
   const bullets = (c.benefits ?? []).slice(0, 3).map(b => `• ${b}`).join('\n');
   return share(
     { variant: 'challenge', title: c.title, color: t.dot, themeKey: t.key,
       durationDays: c.durationDays, habitCategory: c.habitCategory },
-    { message: `💪 ${c.title.toUpperCase()} — ${c.durationDays}-DAY CHALLENGE\n\n${bullets}\n\nJoin me on Grittt! 🔥`, title: c.title },
+    { message: `💪 ${c.title.toUpperCase()} — ${c.durationDays}-DAY CHALLENGE\n\n${bullets}\n\nJoin me on Grittt! 🔥\n${PLAY_URL}`, title: c.title },
   );
 }
 
@@ -419,7 +437,7 @@ export default function ChallengesScreen() {
                     </Text>
                     <TouchableOpacity
                       style={[done.share, { borderColor: theme.border }]}
-                      onPress={() => shareChallenge(shareCard.share, c)}
+                      onPress={() => shareChallenge(shareCard.share, c, token)}
                       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       activeOpacity={0.75}
                     >
@@ -445,7 +463,7 @@ export default function ChallengesScreen() {
               challenges={items}
               theme={theme}
               onPressCard={c => setDetail(c)}
-              onShareCard={c => shareChallenge(shareCard.share, c)}
+              onShareCard={c => shareChallenge(shareCard.share, c, token)}
             />
           );
         })}
@@ -864,6 +882,9 @@ function ActiveCard({ challenge: c, theme, token, width, onPress, onAbandon, onR
               {' '}of people on this challenge</>
         }
       </Text>
+      {c.status === 'active' && (
+        <BuddyStrip challenge={c} token={token} color={t.dot} theme={theme} myDays={c.daysDone} />
+      )}
     </TouchableOpacity>
   );
 }
@@ -1036,7 +1057,7 @@ function ChallengeDetailModal({
           </View>
           <View style={{ flex: 1 }} />
           <TouchableOpacity
-            onPress={() => shareChallenge(shareCard.share, c)}
+            onPress={() => shareChallenge(shareCard.share, c, token)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={{ marginRight: 12 }}
           >

@@ -22,7 +22,9 @@ export type AnalyticsEvent =
   | 'share_card_shared' | 'reminders_permission' | 'reminder_opened'
   | 'review_prompt_shown'
   | 'voice_checkin_started' | 'voice_checkin_reviewed' | 'voice_checkin_saved'
-  | 'voice_checkin_abandoned' | 'voice_limit_hit';
+  | 'voice_checkin_abandoned' | 'voice_limit_hit'
+  | 'invite_created' | 'invite_shared' | 'invite_opened' | 'invite_accepted' | 'invite_install_attributed'
+  | 'nudge_sent' | 'buddy_news_opened';
 
 type Client = {
   capture: (e: string, p?: Record<string, any>) => void;

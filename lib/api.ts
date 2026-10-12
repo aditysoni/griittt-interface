@@ -1016,3 +1016,28 @@ export const coach = {
     request<CoachThread>(`/coach/threads/${threadId}`, { method: 'PATCH', body: JSON.stringify({ title }) }, token),
   remove: (token: string, threadId: string) => request<null>(`/coach/threads/${threadId}`, { method: 'DELETE' }, token),
 };
+
+// ── Challenge invites & buddies ───────────────────────────────────────────────
+
+export type InvitePreview = {
+  code: string;
+  inviter: string;
+  challenge: { id: string; title: string; durationDays: number; domain: string; benefits: string[]; color: string };
+};
+export type Buddy = { id: string; name: string; status: string; daysDone: number; durationDays: number; canNudge: boolean };
+export type BuddyNews = { id: string; kind: 'nudge' | 'joined' | 'completed'; createdAt: string; challengeId: string; challengeTitle: string; from: string };
+
+export const invites = {
+  create: (token: string, challengeId: string) =>
+    request<{ code: string; url: string; playUrl: string }>(`/challenges/${challengeId}/invite`, { method: 'POST' }, token),
+  preview: (code: string) => request<InvitePreview>(`/invites/${encodeURIComponent(code)}`),
+  /** 409 with `own: true` for your own invite. */
+  accept: (token: string, code: string) =>
+    request<{ challengeId: string; joined: boolean; alreadyBuddies: boolean }>(`/invites/${encodeURIComponent(code)}/accept`, { method: 'POST' }, token),
+  buddies: (token: string, challengeId: string) => request<Buddy[]>(`/challenges/${challengeId}/buddies`, {}, token),
+  /** 429 when already nudged today. */
+  nudge: (token: string, challengeId: string, buddyId: string) =>
+    request<{ ok: boolean }>(`/challenges/${challengeId}/buddies/${buddyId}/nudge`, { method: 'POST' }, token),
+  news: (token: string) => request<BuddyNews[]>('/nudges', {}, token),
+  seen: (token: string, ids: string[]) => request<null>('/nudges/seen', { method: 'POST', body: JSON.stringify({ ids }) }, token),
+};

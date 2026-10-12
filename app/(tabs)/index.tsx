@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
 import { useReminderSync } from '../../lib/useReminders';
 import { ReminderPrompt } from '../../components/ReminderPrompt';
+import { BuddyNewsBanner } from '../../components/challenges/BuddyNewsBanner';
 import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
 import { useOpenPlan } from '../../components/plans/useOpenPlan';
 import { artFor } from '../../components/plans/planArt';
@@ -469,6 +470,7 @@ export default function HabitsScreen() {
           <MomentumPill score={overallScore} theme={theme} />
         </View>
 
+        <BuddyNewsBanner theme={theme} />
         <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
 
         <PlanHomeCard theme={theme} plan={openPlan} />
