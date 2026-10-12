@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOp
 import { Ionicons } from '@expo/vector-icons';
 import { habits, tasks, CONTROL_PRESETS, VoiceCreate, VoiceLog } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
+import { track } from '../../lib/analytics';
 
 // The review step: the ONLY place voice input writes anything.
 //
@@ -76,6 +77,7 @@ export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, toke
     }
     const results = await Promise.allSettled(jobs.map(j => j.run()));
     const failed = jobs.filter((_, i) => results[i].status === 'rejected').map(j => j.label);
+    track('voice_checkin_saved', { logs: logs.length, creates: creates.length });
     onApplied();
     setApplying(false);
     if (failed.length) {

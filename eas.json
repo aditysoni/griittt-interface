@@ -57,7 +57,8 @@
       "env": {
         "EXPO_PUBLIC_API_BASE": "https://grittt.online",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
-        "EXPO_PUBLIC_POSTHOG_KEY": "phc_khH2M85oZpomuBGAVRjmAJui73rducDjUn2P29pPQMX7"
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_khH2M85oZpomuBGAVRjmAJui73rducDjUn2P29pPQMX7",
+        "GRITTT_VOICE": "1"
       }
     }
   },

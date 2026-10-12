@@ -54,3 +54,29 @@ after 3+ days of use and 3+ wins, and at most once every 90 days. Google may cho
 After onboarding, the First Win screen ends on **Build my plan** (main button) with
 **Enter Grittt** as the alternative, so a new user goes from "what do you want to fix?" to a plan
 in about a minute.
+
+## 5. Voice check-in (ships in production, switched on remotely)
+
+The production build includes voice (`GRITTT_VOICE=1`, so the microphone permission is in the
+app), but the mic button only appears when the PostHog feature flag **`voice-checkin`** is on for
+that user. Development builds always show it.
+
+**Create the switch (one time):** PostHog → **Feature flags** → **New feature flag** →
+key `voice-checkin` → Release conditions: **All users**, rollout **20%** → Save.
+Raise to 50% and 100% as the voice analytics look healthy. To turn voice off for everyone in
+seconds: set the rollout to 0% (no app update needed). Without the flag, nobody sees voice.
+
+**Server backstops:** each user gets 60 coach replies per 24h (about 6–8 check-ins;
+`VOICE_DAILY_REPLIES`), and `VOICE_CHECKIN=off` on the server disables every voice turn.
+
+**Voice analytics:** `voice_checkin_started`, `voice_checkin_reviewed` (finished, items, seconds),
+`voice_checkin_saved` (logs, creates), `voice_checkin_abandoned`, `voice_limit_hit`.
+Healthy: most started check-ins reach review, and most reviews are saved.
+
+**Play Console for voice:**
+- Data safety → "Audio": not collected (speech becomes text on the phone; no recordings
+  reach us). Add "Other user-generated content" (voice check-in text, coach chats, plan goals):
+  collected, processed by a service provider (OpenAI) for app functionality, not shared, deletable.
+- The microphone is requested only when the user taps the mic, with a clear purpose.
+- Privacy policy: `store/privacy-policy.html` (updated 12 Oct 2026) must be copied to the
+  live page at grittt.online/privacy before the release goes out.

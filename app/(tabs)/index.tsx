@@ -24,7 +24,7 @@ import { useOpenPlan } from '../../components/plans/useOpenPlan';
 import { artFor } from '../../components/plans/planArt';
 import { planEvents } from '../../lib/planEvents';
 import { usePlanHabitsMixed } from '../../lib/planPrefs';
-import { track } from '../../lib/analytics';
+import { track, useFeatureFlag } from '../../lib/analytics';
 import { celebrateWin } from '../../lib/review';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
@@ -380,6 +380,11 @@ export default function HabitsScreen() {
   const visibleHabits = isControl ? controlHabits : buildHabits;
   // Plan habits: their own section by default, or mixed in (with a tag) if the user chose that.
   const openPlan = useOpenPlan();
+  // Voice ships in the build but is switched on remotely (PostHog flag 'voice-checkin'),
+  // so it can roll out gradually and be turned off without an app update.
+  // Development builds always show it, for testing.
+  const voiceFlag = useFeatureFlag('voice-checkin', false);
+  const voiceOn = VOICE && (__DEV__ || voiceFlag);
   const plansMixed = usePlanHabitsMixed();
   const planArt = artFor(openPlan?.goal_family);
   const planVisible = visibleHabits.filter(h => !!h.plan_id);
@@ -644,7 +649,7 @@ export default function HabitsScreen() {
       <View style={s.fabRow} pointerEvents="box-none">
         {/* Voice check-in: the coach asks, you answer out loud. Today only —
             logging is disabled on past days everywhere else on this screen too. */}
-        {VOICE && isToday && (
+        {voiceOn && isToday && (
           <TouchableOpacity
             style={[s.fabMic, { backgroundColor: theme.card, borderColor: theme.accent + '66' }]}
             onPress={() => setShowVoice(true)}
@@ -666,7 +671,7 @@ export default function HabitsScreen() {
         </TouchableOpacity>
       </View>
 
-      {VOICE && token && (
+      {voiceOn && token && (
         <VoiceChat
           visible={showVoice}
           token={token}

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
 /**
@@ -19,13 +20,17 @@ export type AnalyticsEvent =
   | 'plan_advice_imported' | 'plan_level_up' | 'plan_paused' | 'plan_ended'
   | 'coach_message_sent' | 'coach_offer_tapped' | 'coach_chat_created'
   | 'share_card_shared' | 'reminders_permission' | 'reminder_opened'
-  | 'review_prompt_shown';
+  | 'review_prompt_shown'
+  | 'voice_checkin_started' | 'voice_checkin_reviewed' | 'voice_checkin_saved'
+  | 'voice_checkin_abandoned' | 'voice_limit_hit';
 
 type Client = {
   capture: (e: string, p?: Record<string, any>) => void;
   identify: (id: string, p?: Record<string, any>) => void;
   screen: (name: string, p?: Record<string, any>) => void;
   reset: () => void;
+  isFeatureEnabled: (key: string) => boolean | undefined;
+  onFeatureFlags: (cb: () => void) => () => void;
 };
 
 let client: Client | null | undefined;
@@ -62,6 +67,29 @@ export function identify(userId: string, traits?: Record<string, string | number
 
 export function screen(name: string) {
   try { get()?.screen(name); } catch {}
+}
+
+/**
+ * A remote switch from PostHog feature flags, e.g. 'voice-checkin' to roll voice out
+ * to a share of users and turn it off without an app update.
+ * `fallback` applies when PostHog isn't available (no key, older build) — features
+ * being rolled out should fall back to OFF in production.
+ * Until flags load (a second or so after launch) it reads as off.
+ */
+export function useFeatureFlag(key: string, fallback: boolean): boolean {
+  const read = () => {
+    const c = get();
+    if (!c) return fallback;
+    try { return c.isFeatureEnabled(key) === true; } catch { return fallback; }
+  };
+  const [on, setOn] = useState(read);
+  useEffect(() => {
+    const c = get();
+    if (!c) return;
+    try { return c.onFeatureFlags(() => setOn(read())); } catch { return; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return on;
 }
 
 /** On sign-out, so the next person on this phone isn't counted as the same user. */

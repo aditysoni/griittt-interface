@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
+import { track } from '../../lib/analytics';
 import { COACH_WARM, CoachEmblem } from './CoachEmblem';
 import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
@@ -386,7 +387,14 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
       speak(parts, s, () => (r.done ? toReview(true) : listen(s)), reveal);
     } catch (err: any) {
       if (s !== session.current) return;
-      if (err?.status === 429) {
+      if (err?.status === 429 && err.response?.cap) {
+        // Today's voice allowance is used (server's daily limit).
+        track('voice_limit_hit', { kind: 'daily' });
+        setNotice(err.message);
+      } else if (err?.status === 503 && err.response?.off) {
+        setNotice(err.message); // voice switched off on the server
+      } else if (err?.status === 429) {
+        track('voice_limit_hit', { kind: 'hourly' });
         const mins = Math.max(1, Math.ceil((err.response?.retryAfterSeconds ?? 60) / 60));
         setNotice(`Voice limit reached. Try again in ${mins} min, or review what you have.`);
       } else {
@@ -444,6 +452,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     const s = ++session.current;
     reset();
     setPhase('starting');
+    track('voice_checkin_started');
     (async () => {
       // Asked here, when the user opens the check-in — never at launch. A cold-start
       // mic prompt reads as spyware.
@@ -462,12 +471,15 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   }, [visible]);
 
   function toReview(conversationOver: boolean) {
+    track('voice_checkin_reviewed', { finished: conversationOver, items: logs.length + creates.length, seconds: callSeconds });
     stopAudio();
     setEnded(conversationOver);
     setPhase('review');
   }
 
   function close() {
+    // Closing before reaching review = an abandoned check-in, worth knowing about.
+    if (phaseRef.current !== 'review') track('voice_checkin_abandoned', { seconds: callSeconds, items: logs.length + creates.length });
     session.current++;
     stopAudio();
     reset();
