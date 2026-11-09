@@ -244,6 +244,10 @@ export const users = {
   me: (token: string) =>
     request<User>('/users/me', {}, token),
 
+  /** Permanently deletes the account and everything in it (server cascades). */
+  deleteMe: (token: string) =>
+    request<{ ok: true }>('/users/me', { method: 'DELETE' }, token),
+
   patch: (token: string, data: Partial<{
     name: string;
     age: number | null;

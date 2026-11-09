@@ -101,7 +101,7 @@ function Segmented<T extends string>({ label, opts, value, onSelect, theme }: {
 export default function EditProfileScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, deleteAccount } = useAuth();
 
   const [name, setName]       = useState(user?.name ?? '');
   const [age, setAge]         = useState(user?.age != null ? String(user.age) : '');
@@ -113,6 +113,36 @@ export default function EditProfileScreen() {
   const [notifs, setNotifs]     = useState<boolean>(user?.notificationsEnabled ?? true);
 
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // Two confirmations: this can't be undone and takes plans, chats and streaks with it.
+  function confirmDelete() {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your account and all your data — habits, streaks, plans, coach chats and challenges. It can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', style: 'destructive', onPress: () => Alert.alert(
+          'Are you sure?',
+          `${user?.email ?? 'This account'} will be deleted right now.`,
+          [
+            { text: 'Keep my account', style: 'cancel' },
+            { text: 'Delete forever', style: 'destructive', onPress: runDelete },
+          ],
+        ) },
+      ],
+    );
+  }
+
+  async function runDelete() {
+    setDeleting(true);
+    try {
+      await deleteAccount(); // signs out; the root layout takes the user back to sign-in
+    } catch (err: any) {
+      setDeleting(false);
+      Alert.alert('Could not delete', err?.message || 'Check your connection and try again.');
+    }
+  }
 
   // Turning reminders on asks the phone right away, so "on" here means they'll arrive.
   async function toggleNotifs(next: boolean) {
@@ -231,6 +261,12 @@ export default function EditProfileScreen() {
             <Text style={[st.emailNote, { color: theme.textMuted }]}>
               Signed in as {user?.email}
             </Text>
+
+            <TouchableOpacity style={st.deleteBtn} onPress={confirmDelete} disabled={deleting} hitSlop={8}>
+              <Text style={[st.deleteText, { color: theme.danger, opacity: deleting ? 0.5 : 1 }]}>
+                {deleting ? 'DELETING…' : 'DELETE ACCOUNT'}
+              </Text>
+            </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoider>
       </SafeAreaView>
@@ -257,4 +293,6 @@ const st = StyleSheet.create({
   saveBtn:  { borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 18 },
   saveText: { fontSize: 14, letterSpacing: 1.5 },
   emailNote:{ fontSize: 12, textAlign: 'center', fontFamily: 'Inter_500Medium', marginTop: 14 },
+  deleteBtn:{ alignSelf: 'center', paddingVertical: 10, marginTop: 18 },
+  deleteText:{ fontSize: 12, letterSpacing: 1.5, fontFamily: 'Inter_700Bold' },
 });

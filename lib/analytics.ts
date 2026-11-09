@@ -14,7 +14,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
  */
 
 export type AnalyticsEvent =
-  | 'signed_up' | 'logged_in' | 'onboarding_completed'
+  | 'signed_up' | 'logged_in' | 'onboarding_completed' | 'account_deleted'
   | 'habit_logged' | 'day_completed'
   | 'plan_intake_started' | 'plan_draft_built' | 'plan_started' | 'plan_action_added'
   | 'plan_advice_imported' | 'plan_level_up' | 'plan_paused' | 'plan_ended'

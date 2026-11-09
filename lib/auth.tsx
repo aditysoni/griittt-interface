@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { auth as authApi, users as usersApi, User, OnboardingPayload } from './api';
 import { storage } from './storage';
 import { resetAnalytics, track } from './analytics';
+import { cancelAll as cancelReminders } from './reminders';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -25,6 +26,8 @@ type AuthContextType = {
    *  waiting for React state to flush. */
   signup: (name: string, email: string, password: string) => Promise<string>;
   logout: () => Promise<void>;
+  /** Deletes the account on the server, then clears this phone (session, reminders). */
+  deleteAccount: () => Promise<void>;
   /** `overrideToken` lets callers bypass the closure-captured token when chaining
    *  immediately after signup. */
   completeOnboarding: (payload: OnboardingPayload, overrideToken?: string) => Promise<void>;
@@ -165,6 +168,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }
 
+  async function deleteAccount() {
+    if (!token) throw new Error('Not authenticated');
+    await usersApi.deleteMe(token);
+    track('account_deleted');
+    // Reminders are scheduled on the phone itself — a deleted account mustn't keep nudging.
+    await cancelReminders();
+    await logout();
+  }
+
   async function completeOnboarding(payload: OnboardingPayload, overrideToken?: string) {
     const t = overrideToken ?? token;
     if (!t) throw new Error('Not authenticated');
@@ -195,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, token, isLoading, onboardingDone,
-      login, loginWithGoogle, signup, logout, completeOnboarding, refreshUser, updateProfile,
+      login, loginWithGoogle, signup, logout, deleteAccount, completeOnboarding, refreshUser, updateProfile,
     }}>
       {children}
     </AuthContext.Provider>
