@@ -1,0 +1,18 @@
+import React,{useState} from 'react';
+import {ActivityIndicator,Alert,KeyboardAvoidingView,Modal,Platform,ScrollView,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Ionicons} from '@expo/vector-icons';
+import {dashboard,DashboardDomain,DashboardPayload} from '../lib/dashboard';
+import {useTheme} from './ThemeContext';
+export function DashboardDirectionEditor({token,current,onClose,onSaved,embedded=false}:{token:string;current:DashboardPayload['direction']|undefined;embedded?:boolean;onClose:()=>void;onSaved:()=>void}){
+ const {theme}=useTheme();const [title,setTitle]=useState(current?.title??''),[domain,setDomain]=useState<DashboardDomain|'all'>(current?.domain??'all'),[saving,setSaving]=useState(false);
+ async function save(){if(saving||!title.trim())return;setSaving(true);try{await dashboard.direction(token,title.trim(),domain);onSaved()}catch(e:any){Alert.alert('Could not save your direction',e.message??'Please try again')}finally{setSaving(false)}}
+ const content=<SafeAreaView edges={['bottom']} style={{flex:1,backgroundColor:theme.bg}}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+  <View style={{flexDirection:'row',alignItems:'center',padding:20}}><Text style={{flex:1,fontSize:23,fontFamily:'Inter_800ExtraBold',color:theme.text}}>Your direction</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close direction editor" disabled={saving} onPress={onClose} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name="close" size={23} color={theme.text}/></TouchableOpacity></View>
+  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:22,gap:20}}><Text style={{fontSize:14,lineHeight:21,color:theme.textSecondary}}>What would you like your everyday actions to support?</Text><TextInput accessibilityLabel="Your direction" value={title} onChangeText={setTitle} maxLength={160} multiline placeholder="Make movement part of my routine" placeholderTextColor={theme.textTertiary} style={{minHeight:110,borderWidth:1,borderColor:theme.borderStrong,borderRadius:18,padding:16,fontSize:18,lineHeight:26,color:theme.text,textAlignVertical:'top'}}/>
+   <Text style={{fontSize:13,fontFamily:'Inter_700Bold',color:theme.text}}>Where would you like to focus?</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{(['all','habits','physical','health'] as const).map(id=><TouchableOpacity key={id} accessibilityRole="radio" accessibilityState={{checked:domain===id}} onPress={()=>setDomain(id)} style={{minHeight:44,borderWidth:1,borderColor:domain===id?theme.text:theme.border,borderRadius:22,paddingHorizontal:16,justifyContent:'center',backgroundColor:domain===id?theme.inverse:'transparent'}}><Text style={{fontSize:13,color:domain===id?theme.inverseText:theme.text}}>{id==='all'?'All domains':id.charAt(0).toUpperCase()+id.slice(1)}</Text></TouchableOpacity>)}</View>
+   <TouchableOpacity accessibilityRole="button" accessibilityState={{disabled:saving||!title.trim()}} disabled={saving||!title.trim()} onPress={()=>void save()} style={{minHeight:48,borderRadius:25,alignItems:'center',justifyContent:'center',backgroundColor:theme.inverse,opacity:saving||!title.trim()?0.5:1}}>{saving?<ActivityIndicator color={theme.inverseText}/>:<Text style={{fontSize:14,fontFamily:'Inter_700Bold',color:theme.inverseText}}>Save direction</Text>}</TouchableOpacity>
+  </ScrollView>
+ </KeyboardAvoidingView></SafeAreaView>;
+ return embedded?content:<Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!saving} onRequestClose={()=>{if(!saving)onClose()}}>{content}</Modal>;
+}
