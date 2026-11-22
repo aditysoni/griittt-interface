@@ -876,12 +876,14 @@ export type Challenge = {
   durationDays: number;
   isPreset: boolean;
   joined: boolean;
-  status: 'active' | 'completed' | 'abandoned' | null;
+  status: 'active' | 'completed' | 'abandoned' | 'failed' | null;
   startedAt: string | null;
   targetDate: string | null;
   daysDone: number;
   completedAt: string | null;
   participantCount: number;
+  verifySource?: 'habit' | 'workout' | 'fuel';
+  daysElapsed?: number;
 };
 
 export type DurationStats = {

@@ -1,21 +1,22 @@
 import { Tabs } from 'expo-router';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../components/ThemeContext';
 
 const TABS = [
-  { name: 'index',      label: 'Today',    icon: 'grid-outline'      as const },
+  { name: 'index',      label: 'Habits',    icon: 'grid-outline'      as const },
   { name: 'fuel',       label: 'Food',     icon: 'nutrition-outline' as const },
   { name: 'strength',   label: 'Physical', icon: 'barbell-outline'   as const },
   { name: 'challenges', label: 'Grind',    icon: 'flag-outline'      as const },
-  { name: 'profile',    label: 'You',      icon: 'person-outline'    as const },
 ];
 
 function TabBar({ state, navigation }: any) {
   const { theme } = useTheme();
+  const insets=useSafeAreaInsets();
 
   return (
-    <View style={[tb.root, { backgroundColor: theme.bg, borderTopColor: theme.border }]}>
+    <View style={[tb.root, { backgroundColor: theme.bg, borderTopColor: theme.border, paddingBottom:Math.max(insets.bottom,12) }]}>
       {TABS.map((tab) => {
         const route = state.routes.find((r: any) => r.name === tab.name);
         if (!route) return null;
@@ -56,7 +57,7 @@ function TabBar({ state, navigation }: any) {
 const tb = StyleSheet.create({
   root: {
     flexDirection: 'row',
-    borderTopWidth: 1,
+    borderTopWidth: 0,
     paddingBottom: Platform.OS === 'ios' ? 22 : 12,
     paddingTop: 8,
     paddingHorizontal: 8,
@@ -76,7 +77,7 @@ const tb = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
   },
-  label: { fontSize: 10, letterSpacing: 0.2 },
+  label: { fontSize: 11, letterSpacing: 0.2 },
 });
 
 export default function TabsLayout() {
@@ -87,6 +88,7 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, animation: 'none', sceneStyle: { backgroundColor: theme.bg } }}
     >
       {TABS.map(t => <Tabs.Screen key={t.name} name={t.name} />)}
+      <Tabs.Screen name="profile" options={{ href: null }} />
       <Tabs.Screen name="ai" options={{ href: null }} />
       <Tabs.Screen name="mirror" options={{ href: null }} />
     </Tabs>

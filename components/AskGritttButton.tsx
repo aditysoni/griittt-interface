@@ -16,8 +16,9 @@ import { AskGritttSheet } from './AskGritttSheet';
 // need the Today screen's flows (mark done, priorities) are not offered here;
 // the sheet explains that and points the user to Today.
 
-export function AskGritttButton({ screen, date, compact = false }: {
+export function AskGritttButton({ screen, date, compact = false, appearance = 'solid' }: {
   screen: AssistantScreen;
+  appearance?: 'solid' | 'outline';
   /** The date the host screen is showing (YYYY-MM-DD, local). Defaults to today. */
   date?: string;
   /** Icon-sized pill for crowded top bars; the full label is still read by screen readers. */
@@ -68,14 +69,14 @@ export function AskGritttButton({ screen, date, compact = false }: {
   return (
     <>
       <TouchableOpacity
-        style={[s.btn, compact && s.btnCompact, { backgroundColor: theme.inverse, borderColor: theme.inverse }]}
+        style={[s.btn, compact && s.btnCompact, appearance==='outline'&&{minHeight:44,paddingHorizontal:14,borderRadius:22}, { backgroundColor: appearance==='outline'?'transparent':theme.inverse, borderColor: theme.inverse }]}
         onPress={() => setOpen(true)}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel="Ask GRITTT"
       >
-        <Ionicons name="sparkles" size={compact ? 14 : 15} color={theme.accent} />
-        <Text style={[s.label, compact && s.labelCompact, { color: theme.inverseText, fontFamily: 'Inter_700Bold' }]} maxFontSizeMultiplier={1.3}>
+        <Ionicons name="sparkles" size={compact ? 14 : 15} color={appearance==='outline'?theme.text:theme.accent} />
+        <Text style={[s.label, compact && s.labelCompact, { color: appearance==='outline'?theme.text:theme.inverseText, fontFamily: 'Inter_700Bold' }]} maxFontSizeMultiplier={1.3}>
           {compact ? 'Ask' : 'Ask GRITTT'}
         </Text>
       </TouchableOpacity>

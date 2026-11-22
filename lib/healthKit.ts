@@ -43,7 +43,7 @@ function loadModule(): any | null {
 // Keep these in one place so the backend's HealthMetricType/HealthWorkoutType
 // enums (lib/api.ts) and HealthKit's own identifiers never drift apart.
 const QUANTITY_METRICS: Record<
-  Exclude<HealthMetricType, 'sleepHours' | 'heartRateAvg'>,
+  Exclude<HealthMetricType, 'sleepHours' | 'heartRateAvg' | 'sleepDeep' | 'sleepRem' | 'sleepLight' | 'sleepAwake'>,
   { identifier: QuantityTypeIdentifier; unit: string; stat: 'cumulativeSum' | 'discreteAverage' }
 > = {
   steps:                   { identifier: 'HKQuantityTypeIdentifierStepCount',              unit: 'count', stat: 'cumulativeSum' },
@@ -129,7 +129,7 @@ export const healthKit = {
     const out: Array<{ date: string; metricType: HealthMetricType; value: number; unit: string }> = [];
 
     for (const [metricType, cfg] of Object.entries(QUANTITY_METRICS) as Array<
-      [Exclude<HealthMetricType, 'sleepHours' | 'heartRateAvg'>, typeof QUANTITY_METRICS[keyof typeof QUANTITY_METRICS]]
+      [Exclude<HealthMetricType, 'sleepHours' | 'heartRateAvg' | 'sleepDeep' | 'sleepRem' | 'sleepLight' | 'sleepAwake'>, typeof QUANTITY_METRICS[keyof typeof QUANTITY_METRICS]]
     >) {
       try {
         const days = await mod.queryStatisticsCollectionForQuantity(
