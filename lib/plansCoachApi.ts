@@ -1,4 +1,5 @@
 import {today} from './api';
+import {ConversationSection,dashboardTimezone} from './dashboard';
 const BASE=`${process.env.EXPO_PUBLIC_API_BASE??'http://192.168.1.6:3001'}/api`;
 export class CoachApiError extends Error {constructor(public status:number,message:string){super(message)}}
 export async function plansCoachRequest<T>(token:string,path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<T>{
@@ -19,10 +20,11 @@ export type PlanSummary={id:string;title:string;status:'active'|'paused'|'comple
 export type PlanDetail=PlanSummary&{goal_text:string;red_flags:string[];timeline:{fromWeek:number;toWeek:number;text:string}[];actions:{id:string;name:string;kind:PlanActionDraft['kind'];level:number;when_text:string|null;why:string;tiny:string|null;task_id:string|null;locked:boolean;dueToday:boolean;doneToday:boolean;slippedToday:boolean;done_at:string|null}[];levelUp:{eligible:boolean;reason?:string;daysLeft?:number};nextCheckpoint:{day:number;due_on:string}|null;signal?:PlanDraft['signal']};
 const dateQuery=()=>`today=${today()}`;
 export const coachApi={
+ dashboard:(t:string,section:ConversationSection)=>plansCoachRequest<{thread:CoachThread|null;messages:CoachMessage[];remaining:number}>(t,`/coach/dashboard/${section}`),
  deleteThread:(t:string,id:string)=>plansCoachRequest<null>(t,`/coach/threads/${id}`,undefined,'DELETE'),
  threads:(t:string)=>plansCoachRequest<{threads:CoachThread[];remaining:number}>(t,'/coach/threads'),
  messages:(t:string,id:string)=>plansCoachRequest<{thread:CoachThread;messages:CoachMessage[];remaining:number}>(t,`/coach/threads/${id}/messages`),
- send:(t:string,text:string,threadId:string|null)=>plansCoachRequest<{thread:CoachThread;messages:CoachMessage[];remaining:number}>(t,'/coach/messages',{text,threadId,today:today()}),
+ send:(t:string,text:string,threadId:string|null,dashboardSection?:ConversationSection,requestId?:string)=>plansCoachRequest<{thread:CoachThread;messages:CoachMessage[];remaining:number}>(t,'/coach/messages',{text,threadId,today:today(),timezone:dashboardTimezone(),dashboardSection,requestId}),
 };
 export const plansApi={
  importAdvice:(t:string,id:string,sourceText:string)=>plansCoachRequest<{suggestions:(PlanActionDraft&{duplicateOf:string|null})[];dropped:{item:string;reason:string}[]}>(t,`/plans/${id}/import`,{sourceText}),

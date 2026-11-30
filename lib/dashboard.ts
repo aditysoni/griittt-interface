@@ -14,3 +14,7 @@ export const dashboard={
  direction:(token:string,title:string,domain:DashboardDomain|'all')=>request(token,'/direction','PUT',{title,domain}),
 };
 export function dashboardTimezone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch{return 'UTC'}}
+
+export type ConversationSection='want'|'becoming'|'change';
+export type DashboardExperience={direction:DashboardPayload['direction'];window:{from:string;to:string;days:number;timezone:string};observationWindow:{from:string;to:string;days:number};scores:{id:'physical'|'discipline'|'food';value:number|null;sample:number;series:{date:string;value:number|null}[]}[];cards:{id:ConversationSection;label:string;title:string;opening:string;suggestions:string[]}[];evidence:{id:DashboardDomain;label:string;summary:string;points:DashboardPoint[]}[]};
+export const dashboardExperience=(token:string,period:'day'|'week'|'month',signal?:AbortSignal)=>request<DashboardExperience>(token,`/experience?endDate=${new Date().toLocaleDateString('en-CA')}&timezone=${encodeURIComponent(dashboardTimezone())}&period=${period}`,'GET',undefined,signal);

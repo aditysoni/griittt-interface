@@ -71,6 +71,12 @@ export default function PrivacyPolicyScreen() {
 
           <Section title="Voice food and activity logs" theme={theme}>
             Voice logging is optional. We request microphone permission only when you choose to record.
+            Voice messages in dashboard conversations follow the same microphone and AI processing rules.
+            Choose Transcribe to send a recording to GRITTT and OpenAI, then review or edit its text before
+            sending it to the coach. This does not create a food or activity log. Chat messages and dashboard
+            context are processed by AI; messages stay in your account until you delete the conversation.
+            GRITTT does not retain the recording after transcription. OpenAI’s retention policies may apply.
+            {'\n\n'}
             Recording stops when you stop it, leave the app, or reach the recording limit. It is not always listening.
             Before recording, we explain processing; only when you choose Use recording is audio uploaded to
             GRITTT and sent to OpenAI for transcription. The transcript is sent to OpenAI to prepare editable
