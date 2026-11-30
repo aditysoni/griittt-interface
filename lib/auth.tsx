@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { auth as authApi, users as usersApi, User, OnboardingPayload } from './api';
+import { auth as authApi, users as usersApi, User, OnboardingPayload, setUnauthorizedHandler } from './api';
 import { storage } from './storage';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -39,6 +39,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Server is the source of truth — local flag is just an offline fallback.
   const onboardingDone = !!user?.onboardingDone;
+
+  // A session that expires while the app stays open (the JWT lasts 7 days) would otherwise leave every
+  // screen showing "couldn't load". Sign out instead, but only if the rejected token is still the current
+  // one, so a slow reply from an old session can't sign out a fresh login.
+  const tokenRef = useRef<string | null>(null);
+  tokenRef.current = token;
+  useEffect(() => {
+    setUnauthorizedHandler(rejected => {
+      if (rejected === tokenRef.current) logout();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     async function hydrate() {

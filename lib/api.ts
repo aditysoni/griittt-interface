@@ -1,6 +1,14 @@
 import {normalizeFutureMirror} from './futureMirrorCompat';
 const BASE_URL = `${process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001'}/api`;
 
+// Told when a request sent WITH a session token comes back 401 (the server's auth middleware:
+// "Not authenticated" / "Invalid or expired token"). AuthProvider signs the user out from here, so an
+// expired session (7-day JWT) lands on the login screen instead of every screen failing to load.
+let unauthorizedHandler: ((rejectedToken: string) => void) | null = null;
+export function setUnauthorizedHandler(fn: ((rejectedToken: string) => void) | null) {
+  unauthorizedHandler = fn;
+}
+
 export type MacroTargets = { calories: number; protein: number; fat: number; carbs: number };
 
 // Shared shape for every "AI analysis" surface (habits, fuel questions, foods) —
@@ -238,6 +246,7 @@ async function request<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 401 && token) unauthorizedHandler?.(token);
     const message = (data && (data.error || data.message)) || data?._raw || `HTTP ${res.status}`;
     const err: any = new Error(message);
     err.status = res.status;
