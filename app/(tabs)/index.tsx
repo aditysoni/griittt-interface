@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArcGauge, MomentumPill } from '../../components/ScoreGauge';
+import { HabitBunnyGauge } from '../../components/HabitBunnyGauge';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
@@ -703,19 +703,31 @@ export default function HabitsScreen() {
             )}
 
             {/* Gauge + status */}
-            <ArcGauge value={overallScore} theme={theme} />
-            <View style={s.momentumWrap}>
-              <MomentumPill score={overallScore} theme={theme} />
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push({ pathname: '/habit-history', params: { date: selectedDate, score: overallScore == null ? '' : String(overallScore) } } as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Open habit history"
+            >
+              <HabitBunnyGauge score={overallScore} theme={theme} />
+            </TouchableOpacity>
+            <View style={s.momentumWrap} />
 
             {/* The full habit list */}
             <View style={s.allHead}>
               <Text style={[s.allTitle, { color: theme.text, fontFamily: 'Inter_800ExtraBold' }]} accessibilityRole="header">
                 All habits
               </Text>
-              <Text style={[s.allSub, { color: theme.textSecondary, fontFamily: 'Inter_500Medium' }]}>
-                {isToday ? 'Today' : formatLongDate(selectedDate, todayStr)}
-              </Text>
+              <TouchableOpacity
+                style={[s.addBtn, { backgroundColor: theme.text }]}
+                onPress={() => setShowAdd(true)}
+                activeOpacity={0.85}
+                hitSlop={5}
+                accessibilityRole="button"
+                accessibilityLabel="Add habit"
+              >
+                <Ionicons name="add" size={17} color={theme.bg} />
+              </TouchableOpacity>
             </View>
 
             {/* ── BUILD / CONTROL segmented control ── */}
@@ -820,16 +832,6 @@ export default function HabitsScreen() {
         />
       )}
 
-      {/* Floating + button — ink circle with white plus */}
-      <TouchableOpacity
-        style={[s.fab, { backgroundColor: theme.text }]}
-        onPress={() => setShowAdd(true)}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel="Add habit"
-      >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
-      </TouchableOpacity>
 
       {/* Add Habit Modal */}
       <Modal visible={showAdd} animationType="slide" presentationStyle="pageSheet">
@@ -1694,9 +1696,10 @@ const s = StyleSheet.create({
   dayLoadingText:{ fontSize: 14 },
   staleNote:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 12, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderRadius: 14 },
   staleText:     { fontSize: 13, lineHeight: 18, flex: 1 },
-  allHead:       { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10 },
+  allHead:       { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10 },
   allTitle:      { fontSize: 17 },
-  allSub:        { fontSize: 13 },
+  // 60% of the old 56px floating button
+  addBtn:        { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   offHead:       { fontSize: 12, letterSpacing: 0.4, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 },
   // Legacy (still used by other modal styles inline)
   topIcon:       { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
@@ -1718,7 +1721,6 @@ const s = StyleSheet.create({
   statLeft:      { fontSize: 10, letterSpacing: 2 },
   statRight:     { fontSize: 10, letterSpacing: 2 },
 
-  fab:           { position: 'absolute', bottom: 20, right: 18, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 12 },
   sectionTitle:  { fontSize: 9, letterSpacing: 3 },
   sectionCount:  { fontSize: 9 },

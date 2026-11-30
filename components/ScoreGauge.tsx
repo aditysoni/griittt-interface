@@ -20,21 +20,38 @@ function gaugeColor(v: number, theme: any): string {
   return theme.success;
 }
 
+export const GAUGE_SIZE = { width: GAUGE_W, height: GAUGE_H };
+
+// The 220° track + coloured fill, shared by ArcGauge and BunnyScoreGauge.
+// The standard gauge draws its 220x180 viewBox into a 220x150 box (scaled 150/180, centred).
+// With `scale` (e.g. 1.2 = 20% bigger) the box matches the viewBox's shape exactly, so the arc's
+// centre is predictable: ((GAUGE_W/2) * k, GAUGE_CY * k) with k = scale * GAUGE_H / (GAUGE_H + 30).
+export function gaugeArcBox(scale: number) {
+  const k = scale * GAUGE_H / (GAUGE_H + 30);
+  return { width: GAUGE_W * k, height: (GAUGE_H + 30) * k, cx: GAUGE_CX * k, cy: GAUGE_CY * k, r: GAUGE_R * k, k };
+}
+
+export function GaugeArc({ score, theme, scale }: { score: number | null; theme: AppTheme; scale?: number }) {
+  const fill = GAUGE_ARC_LEN * ((score ?? 0) / 100);
+  const col  = gaugeColor(score ?? 0, theme);
+  const box = scale == null ? { width: GAUGE_W, height: GAUGE_H } : gaugeArcBox(scale);
+  return (
+    <Svg width={box.width} height={box.height} viewBox={`0 0 ${GAUGE_W} ${GAUGE_H + 30}`}>
+      <G transform={`rotate(${GAUGE_ROTATE}, ${GAUGE_CX}, ${GAUGE_CY})`}>
+        <Circle cx={GAUGE_CX} cy={GAUGE_CY} r={GAUGE_R} fill="none" stroke={theme.surface} strokeWidth={14} strokeLinecap="round" strokeDasharray={`${GAUGE_ARC_LEN} ${GAUGE_GAP}`} />
+        {score != null && score > 0 && (
+          <Circle cx={GAUGE_CX} cy={GAUGE_CY} r={GAUGE_R} fill="none" stroke={col} strokeWidth={14} strokeLinecap="round" strokeDasharray={`${fill} ${GAUGE_C - fill}`} />
+        )}
+      </G>
+    </Svg>
+  );
+}
+
 export function ArcGauge({ value, theme, label = 'Discipline score' }: { value: number | null; theme: AppTheme; label?: string }) {
   const score = value == null ? null : Math.max(0,Math.min(100,value));
-  const pct = (score ?? 0) / 100;
-  const fill = GAUGE_ARC_LEN * pct;
-  const col  = gaugeColor(score ?? 0, theme);
   return (
     <View style={{ width: GAUGE_W, height: GAUGE_H, alignSelf: 'center' }} accessible accessibilityLabel={score == null ? `${label}: no score recorded` : `${label} ${Math.round(score)} out of 100`}>
-      <Svg width={GAUGE_W} height={GAUGE_H} viewBox={`0 0 ${GAUGE_W} ${GAUGE_H + 30}`}>
-        <G transform={`rotate(${GAUGE_ROTATE}, ${GAUGE_CX}, ${GAUGE_CY})`}>
-          <Circle cx={GAUGE_CX} cy={GAUGE_CY} r={GAUGE_R} fill="none" stroke={theme.surface} strokeWidth={14} strokeLinecap="round" strokeDasharray={`${GAUGE_ARC_LEN} ${GAUGE_GAP}`} />
-          {score != null && score > 0 && (
-            <Circle cx={GAUGE_CX} cy={GAUGE_CY} r={GAUGE_R} fill="none" stroke={col} strokeWidth={14} strokeLinecap="round" strokeDasharray={`${fill} ${GAUGE_C - fill}`} />
-          )}
-        </G>
-      </Svg>
+      <GaugeArc score={score} theme={theme} />
       <View style={s.gaugeLabel} pointerEvents="none">
         <Text style={[s.gaugeNum, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{score == null ? '—' : Math.round(score)}</Text>
         <Text style={[s.gaugeCap, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>OUT OF 100</Text>

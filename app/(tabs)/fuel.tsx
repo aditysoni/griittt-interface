@@ -1,5 +1,4 @@
 import {FoodBodyDiagram} from '../../components/FoodBodyDiagram';
-import {FoodInsightCard} from '../../components/TrackingInsightCards';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert,
@@ -27,8 +26,8 @@ import { FoodIntake, IntakeMap, INTAKE_OPTIONS, foodIntakeStorage } from '../../
 import { FoodQuestionCard, IntakeChartModal } from '../../components/FoodDailyCards';
 import { VoiceLogButton } from '../../components/VoiceLogButton';
 import { DaySelector } from '../../components/DaySelector';
-import { ArcGauge, MomentumPill } from '../../components/ScoreGauge';
-import { FoodSubmissionMode, FoodModeTabs, FoodOverview, DetailedFoodView } from '../../components/FoodDetailedView';
+import { DetailedFoodCard, FoodLogButtons, QuickFoodCard } from '../../components/FoodTopCards';
+import { FoodSubmissionMode, FoodOverview, DetailedFoodView } from '../../components/FoodDetailedView';
 import { FoodEntrySheet } from '../../components/FoodEntrySheet';
 import { FoodDetailMap, foodDetailStorage } from '../../lib/foodDetails';
 import { AddCustomModal, QuestionDetailModal } from '../fuel-questions';
@@ -290,6 +289,9 @@ export default function FuelScreen() {
   const checklistAnswered = dayResponses?.answers?.length ?? 0;
   const recordedDates = new Set([...Object.keys(checkIns), ...Object.keys(intakeEntries), ...checklistDays, ...logDays, ...detailedDays]);
   const visibleFoodItems = itemsDate === selectedDate ? foodItems : [];
+  // Day's food score (0–100) shown by the top card; null while loading or if it couldn't be loaded.
+  const foodScore = !dayLoading ? dailyScores[selectedDate] ?? (loadError ? null : 0) : null;
+  const logButtons = <FoodLogButtons mode={mode} onChange={setMode} disabled={submitting} theme={theme} />;
   const hasEntries = !!savedCheckIn || checklistAnswered > 0 || foodItems.length > 0 || logs.length > 0;
 
   return (
@@ -306,6 +308,7 @@ export default function FuelScreen() {
           <IconButton icon="settings-outline" label="Profile and settings" onPress={() => router.push('/(tabs)/profile')} theme={theme} />
         </>}
       />
+      <Text style={[s.pageSub, { color: theme.textSecondary }]} maxFontSizeMultiplier={1.5}>Track your nutrition and build better eating habits</Text>
       <View style={{marginBottom:14}}><DaySelector selectedDate={selectedDate} onSelect={setSelectedDate} scores={dailyScores} disabled={submitting}/></View>
       <DateSwipe onPrev={goPrev} onNext={goNext} canPrev={canPrev && !submitting} canNext={canNext && !submitting}>
       <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
@@ -320,9 +323,12 @@ export default function FuelScreen() {
         {/* Weekly card retained while trying the Habits-style gauge.
         <FoodOverview dailyScores={dailyScores} score={!dayLoading ? dailyScores[selectedDate] : null} scoreLabel={isToday ? "Today’s score" : "Day’s score"} mode={mode} endDate={selectedDate} recordedDates={recordedDates} complete={recordsComplete && !intakeLoadError && detailWeekComplete} analysis={analysisData} loading={analysisLoading} error={analysisError} onRetry={() => setAnalysisVersion(value => value + 1)} theme={theme} />
         */}
-        <ArcGauge value={!dayLoading ? dailyScores[selectedDate] ?? (loadError ? null : 0) : null} label="Food score" theme={theme}/>
-        <View style={{alignItems:'center',marginTop:8,marginBottom:18}}><MomentumPill score={!dayLoading ? dailyScores[selectedDate] ?? (loadError ? null : 0) : null} theme={theme}/></View>
-      <FoodModeTabs mode={mode} onChange={setMode} theme={theme} disabled={submitting} />
+        {mode === 'quick'
+          ? <QuickFoodCard score={foodScore} theme={theme} onPressBunny={() => router.push('/food-inventory' as any)} buttons={logButtons} />
+          : <DetailedFoodCard score={foodScore} theme={theme} items={visibleFoodItems} targets={user?.macroTargets}
+              onPressBunny={() => router.push('/food-inventory' as any)}
+              onTip={canLog ? () => { setEditingFood(null); setLogModalOpen(true); } : undefined}
+              buttons={logButtons} />}
         {mode === 'quick' ? <>
         <View style={s.dailyHeading}><Text style={[s.subHeadText, { color: theme.text, fontFamily: 'Inter_800ExtraBold' }]} accessibilityRole="header">{isToday ? 'Your daily check-in' : `Check-in · ${formatShortDate(selectedDate)}`}</Text>{dayLoading && <ActivityIndicator size="small" color={theme.textSecondary} />}</View>
         {intakeLoadError && <ErrorState message="Intake history could not be loaded. Retry before saving." onRetry={onRefresh} />}
@@ -384,11 +390,10 @@ export default function FuelScreen() {
         </Disclosure>
         <View style={s.manageRow}><SecondaryButton label="Manage questions" icon="options-outline" onPress={() => router.push('/fuel-questions' as any)} theme={theme} /></View>
         </> : <>
-          <FoodInsightCard token={token} date={selectedDate} version={analysisVersion} details={photoDetails}/>
-          <FoodBodyDiagram token={token} date={selectedDate} version={analysisVersion}/>
           {photoDetailsError && <ErrorState message="Local food photos or portion notes could not be loaded." onRetry={refreshFoodDetails} />}
           <DetailedFoodView date={selectedDate} todayStr={todayStr} items={visibleFoodItems} details={photoDetails} loading={dayLoading || itemsDate !== selectedDate} error={foodItemsError} canLog={canLog} onRetry={onRefresh}
             onAdd={() => { setEditingFood(null); setLogModalOpen(true); }} onEdit={item => { setEditingFood(item); setLogModalOpen(true); }} onDelete={removeFood} theme={theme} />
+          <FoodBodyDiagram token={token} date={selectedDate} version={analysisVersion}/>
         </>}
       </ScrollView>
       </DateSwipe>
@@ -419,6 +424,7 @@ function mealRowSummary(log: FoodLog): string {
 }
 
 const s = StyleSheet.create({
+  pageSub: { fontSize: 14, lineHeight: 20, fontFamily: 'Inter_500Medium', paddingHorizontal: 18, marginTop: -6, marginBottom: 14 },
   safe:        { flex: 1 },
   datesRow:    { paddingHorizontal: 14, paddingBottom: 10 },
   scroll:      { paddingBottom: 40 },

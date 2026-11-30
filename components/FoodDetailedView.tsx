@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { AppTheme } from './ThemeContext';
 import type { FoodItem, FuelMonthlyAnalysis } from '../lib/api';
 import { FoodWeekCard } from './FoodDailyCards';
-import { FoodDetailMap, summarizeNutrition } from '../lib/foodDetails';
+import { FoodDetailMap } from '../lib/foodDetails';
 import { formatShortDate } from '../lib/today';
 
 export type FoodSubmissionMode = 'quick' | 'detailed';
@@ -41,22 +41,8 @@ export function DetailedFoodView({ date, todayStr, items, details, loading, erro
   date: string; todayStr: string; items: FoodItem[]; details: FoodDetailMap; loading: boolean; error: boolean; canLog: boolean;
   onRetry: () => void; onAdd: () => void; onEdit: (item: FoodItem) => void; onDelete: (item: FoodItem) => void; theme: AppTheme;
 }) {
-  const nutrients = summarizeNutrition(items);
   return <>
     {canLog && <View style={{marginHorizontal:16,marginBottom:18}}><TouchableOpacity onPress={onAdd} style={[s.addFood, { backgroundColor: theme.inverse }]} accessibilityRole="button" accessibilityLabel="Add food" activeOpacity={0.8}><Ionicons name="add" size={18} color={theme.inverseText} /><Text style={[s.link, { color: theme.inverseText }]}>Add food</Text></TouchableOpacity></View>}
-    {!!items.length && !error && <View style={[s.nutritionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-      <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12}}><Text style={[s.sectionTitle, { color: theme.text }]}>Recorded nutrition</Text><Text style={{color:theme.textSecondary,fontSize:11,fontFamily:'Inter_600SemiBold'}}>{date === todayStr ? 'Today' : formatShortDate(date)}</Text></View>
-      <View accessible accessibilityLabel={`Calories: ${nutrients[0].value==null?'Not entered':`${nutrients[0].value} kcal`}. Entered for ${nutrients[0].recorded} of ${items.length} foods.`} style={{paddingVertical:20,marginBottom:16,borderBottomWidth:1,borderBottomColor:theme.border}}>
-        <View style={{flexDirection:'row',alignItems:'baseline',gap:7}}><Text style={{color:theme.text,fontSize:38,lineHeight:44,fontFamily:'SpaceGrotesk_700Bold',letterSpacing:-1}}>{nutrients[0].value??'—'}</Text><Text style={{color:theme.textSecondary,fontSize:14}}>kcal</Text></View>
-        <Text style={{color:theme.textSecondary,fontSize:12,marginTop:4}}>Energy logged · {items.length} food{items.length===1?'':'s'}</Text>
-        {nutrients[0].recorded>0&&nutrients[0].recorded<items.length&&<Text style={[s.coverage,{color:theme.textSecondary}]}>Calories entered for {nutrients[0].recorded} of {items.length} foods</Text>}
-      </View>
-      <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{nutrients.slice(1).map(n=><View key={n.key} accessible accessibilityLabel={`${n.label}: ${n.value==null?'Not entered':`${n.value} ${n.unit}`}. Entered for ${n.recorded} of ${n.total} foods.`} style={{flexBasis:'47%',flexGrow:1,backgroundColor:theme.surface,borderRadius:14,padding:14,minHeight:88}}>
-        <Text style={{color:theme.textSecondary,fontSize:12,marginBottom:8,fontFamily:'Inter_500Medium'}}>{n.label}</Text><Text style={{color:theme.text,fontSize:23,fontFamily:'SpaceGrotesk_700Bold'}}>{n.value??'—'}<Text style={{fontSize:12,color:theme.textSecondary}}> g</Text></Text>
-        {n.recorded>0&&n.recorded<n.total&&<Text style={[s.coverage,{color:theme.textSecondary}]}>{n.recorded}/{n.total} foods recorded</Text>}
-      </View>)}</View>
-      {nutrients.some(n=>n.value==null)&&<Text style={{color:theme.textSecondary,fontSize:11,marginTop:12}}>— Not entered</Text>}
-    </View>}
     <View style={s.listHeading}><Text style={[s.sectionTitle, { color: theme.text }]}>{date === todayStr ? 'Today’s food' : `Food · ${formatShortDate(date)}`}</Text>{loading ? <ActivityIndicator size="small" color={theme.textSecondary} /> : <Text style={[s.small, { color: theme.textSecondary }]}>{items.length} entr{items.length === 1 ? 'y' : 'ies'}</Text>}</View>
     {error ? <View style={s.empty}><Text style={[s.captureBody, { color: theme.textSecondary }]}>Food entries could not be loaded.</Text><TouchableOpacity onPress={onRetry} style={s.retry} accessibilityRole="button"><Text style={[s.link, { color: theme.text }]}>Try again</Text></TouchableOpacity></View> : !items.length && !loading ? <View style={s.empty}><Ionicons name="restaurant-outline" size={26} color={theme.textSecondary} /><Text style={[s.emptyTitle, { color: theme.text }]}>No food logged for this day</Text><Text style={[s.captureBody, { color: theme.textSecondary }]}>Your food entries and nutrition will appear here.</Text></View> : items.map(item => <FoodRow key={item.id} item={item} details={details} canEdit={canLog} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} theme={theme} />)}
     <Text style={[s.localNote, { color: theme.textSecondary }]}>Food and nutrition sync to your account. Photos and portion notes stay on this device.</Text>

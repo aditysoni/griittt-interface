@@ -35,6 +35,9 @@ function InitialLayout() {
 
   useEffect(() => {
     if (isLoading) return;
+    // Garden World is a preview on sample data (no account data), so it opens signed in or not.
+    // Remove this once it shows real progress.
+    if ((segments[0] as string) === 'garden-world') return;
     const inAuth = segments[0] === '(auth)';
     const onOnboarding = segments[1] === 'onboarding';
 
