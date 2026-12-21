@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { auth as authApi, users as usersApi, User, OnboardingPayload } from './api';
 import { storage } from './storage';
 import { resetAnalytics, track } from './analytics';
@@ -23,8 +22,6 @@ type AuthContextType = {
   /** Sign in with Google via the backend's server-side OAuth flow. Opens a
    *  browser, polls for the issued token, then hydrates the session. */
   loginWithGoogle: () => Promise<void>;
-  /** Sign in with Apple (iOS only): native sheet → identity token → backend. */
-  loginWithApple: () => Promise<void>;
   /** Returns the new auth token so callers can chain follow-up requests without
    *  waiting for React state to flush. */
   signup: (name: string, email: string, password: string) => Promise<string>;
@@ -154,36 +151,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function loginWithApple() {
-    // Native sheet → Apple returns a signed identity token (+ name/email on the
-    // very first authorization only). The backend verifies it and returns our
-    // own session token.
-    const credential = await AppleAuthentication.signInAsync({
-      requestedScopes: [
-        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-        AppleAuthentication.AppleAuthenticationScope.EMAIL,
-      ],
-    });
-    if (!credential.identityToken) {
-      throw new Error('Apple sign-in failed — no identity token returned.');
-    }
-    const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-
-    const result = await authApi.apple({
-      identityToken: credential.identityToken,
-      fullName: fullName || null,
-      email: credential.email ?? null,
-    });
-    await storage.setToken(result.token);
-    await storage.setUser(result.user);
-    track('logged_in', { method: 'apple', new_user: !result.user.onboardingDone });
-    setToken(result.token);
-    setUser(result.user);
-  }
-
   async function signup(name: string, email: string, password: string): Promise<string> {
     const result = await authApi.signup(name, email, password);
     await storage.setToken(result.token);
@@ -240,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, token, isLoading, onboardingDone,
-      login, loginWithGoogle, loginWithApple, signup, logout, deleteAccount, completeOnboarding, refreshUser, updateProfile,
+      login, loginWithGoogle, signup, logout, deleteAccount, completeOnboarding, refreshUser, updateProfile,
     }}>
       {children}
     </AuthContext.Provider>

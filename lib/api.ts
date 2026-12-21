@@ -237,16 +237,6 @@ export const auth = {
       `/auth/google/mobile/poll/${encodeURIComponent(session)}`,
       {}
     ),
-
-  // Sign in with Apple (iOS only). The backend verifies Apple's identity token
-  // against Apple's public keys and returns our own session token.
-  // fullName/email arrive only on the user's FIRST Apple authorization, so
-  // they're forwarded here for the server to store then.
-  apple: (params: { identityToken: string; fullName?: string | null; email?: string | null }) =>
-    request<{ user: User; token: string }>('/auth/apple', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    }),
 };
 
 // Users / profile
