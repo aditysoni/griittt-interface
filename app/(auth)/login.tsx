@@ -18,6 +18,7 @@ import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { PasswordInput } from '../../components/PasswordInput';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+import { AppleSignInButton } from '../../components/AppleSignInButton';
 import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 /** The real brand mark, from the landing-page lockup. The tile keeps the logo's
@@ -51,11 +52,12 @@ export default function LoginScreen() {
   const { theme } = useTheme();
   const s = React.useMemo(() => makeStyles(theme), [theme]);
 
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, loginWithApple } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
   const [focused, setFocused] = useState<'email' | 'password' | null>(null);
 
   // ── Animations (built-in Animated — native-driven, no extra native deps) ──
@@ -108,6 +110,21 @@ export default function LoginScreen() {
   }
   function pressOut() {
     Animated.spring(btnScale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 8 }).start();
+  }
+
+  async function handleApple() {
+    setAppleLoading(true);
+    try {
+      await loginWithApple();
+    } catch (err: any) {
+      // Closing Apple's sheet throws ERR_REQUEST_CANCELED: not an error.
+      if (err?.code === 'ERR_REQUEST_CANCELED') return;
+      // eslint-disable-next-line no-console
+      console.error('Apple sign-in error', err);
+      Alert.alert('Apple Sign-In', err?.message || 'Could not sign in with Apple.');
+    } finally {
+      setAppleLoading(false);
+    }
   }
 
   async function handleGoogle() {
@@ -240,6 +257,8 @@ export default function LoginScreen() {
               <View style={s.dividerLine} />
             </View>
 
+            {/* Renders only on iOS (App Store rule 4.8); nothing on Android. */}
+            <AppleSignInButton onPress={handleApple} loading={appleLoading} type="SIGN_IN" isDark={theme.isDark} />
             <GoogleSignInButton onPress={handleGoogle} loading={googleLoading} label="Sign in with Google" />
 
             <View style={s.footer}>

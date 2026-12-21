@@ -63,6 +63,11 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6787925474",
+        "appleTeamId": "PK4MS63RTX"
+      }
+    }
   }
 }
