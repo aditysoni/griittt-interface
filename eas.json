@@ -60,6 +60,12 @@
         "EXPO_PUBLIC_POSTHOG_KEY": "phc_khH2M85oZpomuBGAVRjmAJui73rducDjUn2P29pPQMX7",
         "GRITTT_VOICE": "1"
       }
+    },
+    "ios-simulator": {
+      "extends": "development-voice",
+      "ios": {
+        "simulator": true
+      }
     }
   },
   "submit": {
