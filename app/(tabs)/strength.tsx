@@ -262,6 +262,14 @@ export default function StrengthScreen() {
       <View style={s.topBar}>
         <Text style={[s.modeLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>STRENGTH MODE</Text>
         <View style={{ flex: 1 }} />
+        <TouchableOpacity
+          style={[s.libraryBtn, { borderColor: theme.border }]}
+          onPress={() => router.push('/exercises')}
+          accessibilityLabel="Exercise library"
+        >
+          <Ionicons name="barbell-outline" size={15} color={theme.text} />
+          <Text style={[s.libraryText, { color: theme.text }]}>EXERCISES</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={[s.topIcon, { borderColor: theme.border }]} onPress={() => router.push('/(tabs)/ai')}>
           <Ionicons name="sparkles" size={15} color="#34C759" />
         </TouchableOpacity>
@@ -836,6 +844,8 @@ const s = StyleSheet.create({
   topBar:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6, gap: 10 },
   modeLabel:      { fontSize: 10, letterSpacing: 1.5 },
   topIcon:        { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  libraryBtn:     { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1 },
+  libraryText:    { fontSize: 10, letterSpacing: 1.5, fontFamily: 'Inter_900Black' },
   datesRow:       { paddingHorizontal: 14, paddingBottom: 8 },
   scroll:         { paddingBottom: 120 },
 
