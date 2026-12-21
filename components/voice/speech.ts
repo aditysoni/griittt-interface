@@ -108,7 +108,8 @@ export function loadCoachAudio(
       source = { uri: src.url, headers: src.headers };
     } else {
       file = new File(Paths.cache, `coach-${Date.now()}-${Math.random().toString(36).slice(2)}.mp3`);
-      file.write(src.base64, { encoding: 'base64' });
+      // SDK 58 made write() async; the player below needs the file on disk now.
+      file.writeSync(src.base64, { encoding: 'base64' });
       source = { uri: file.uri };
     }
     player = createAudioPlayer(source);

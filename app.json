@@ -7,11 +7,6 @@
     "icon": "./assets/icon.png",
     "scheme": "grittt",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0E0C09"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.grittt.app",
@@ -56,6 +51,15 @@
     "plugins": [
       "expo-router",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 122,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Allow Grittt to access your photos to track your food.",
@@ -86,7 +90,10 @@
         {
           "url": "https://sentry.io/"
         }
-      ]
+      ],
+      "expo-localization",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

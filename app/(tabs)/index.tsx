@@ -1322,8 +1322,8 @@ function HabitDetailModal({ habit, token, theme, onClose, onChanged }: {
 }
 
 const hd = StyleSheet.create({
-  backdrop:       { ...StyleSheet.absoluteFillObject },
-  centreWrap:     { ...StyleSheet.absoluteFillObject },
+  backdrop:       { ...StyleSheet.absoluteFill },
+  centreWrap:     { ...StyleSheet.absoluteFill },
   scrollContent:  { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card:           { width: '100%', borderRadius: 20, borderWidth: 1, padding: 20, gap: 16 },
   header:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },

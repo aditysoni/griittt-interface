@@ -214,7 +214,7 @@ export default function CoachScreen() {
               keyExtractor={m => m.id}
               contentContainerStyle={st.thread}
               keyboardShouldPersistTaps="handled"
-              ListHeaderComponent={sending ? <Typing theme={theme} /> : null}
+              ListHeaderComponent={sending ? <Typing theme={theme} /> : undefined}
               renderItem={({ item }) => (
                 <Bubble theme={theme} m={item} hasPlan={!!plan} onOffer={onOffer}
                   onRetry={'failed' in item && item.failed ? () => send(item.text, item.id) : undefined} />

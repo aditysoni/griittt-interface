@@ -3,6 +3,7 @@ import {
   Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
@@ -694,7 +695,7 @@ export default function StrengthScreen() {
 // ── Rating scroll picker ──────────────────────────────────────────────────────
 const ITEM_W = 56;
 function RatingScroll({ value, onChange, theme }: { value: number; onChange: (n: number) => void; theme: any }) {
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
   useEffect(() => { ref.current?.scrollTo({ x: value * ITEM_W, animated: true }); }, []);
   return (
     <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false}

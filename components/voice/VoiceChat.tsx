@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
@@ -114,7 +115,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
    */
   const pendingReveal = useRef<(() => void) | null>(null);
   const lang = useRef<string | undefined>(VOICE_LANG);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
   const pending = logs.length + creates.length;

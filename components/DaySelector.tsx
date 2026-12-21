@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { useTheme } from './ThemeContext';
 import { useAuth } from '../lib/auth';
 import { today as getToday, toDateStr } from '../lib/api';
@@ -30,7 +31,7 @@ type Props = { selectedDate: string; onSelect: (date: string) => void };
 export function DaySelector({ selectedDate, onSelect }: Props) {
   const { theme } = useTheme();
   const { user }  = useAuth();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const today     = getToday();
   // Never let users navigate to (or see) days before they joined — nothing was
   // tracked then, so those days are empty and meaningless. Use the LOCAL date of

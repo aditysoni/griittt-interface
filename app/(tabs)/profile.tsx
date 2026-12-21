@@ -4,6 +4,7 @@ import {
   Alert, Dimensions, FlatList, RefreshControl,
   ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import Svg, { Rect, Line, Text as SvgText } from 'react-native-svg';
@@ -68,7 +69,7 @@ function ScrollableChart({ allData, theme }: {
   allData: DayData[];
   theme: any;
 }) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [filter, setFilter] = useState<ChartFilter>('habits');
 
   const scores = allData.map(d =>

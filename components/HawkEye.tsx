@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { habits, fuel, tasks, Task } from '../lib/api';
@@ -117,7 +118,7 @@ const dc = StyleSheet.create({
   },
   label: { fontSize: 12, fontWeight: '600' },
   icon: { fontSize: 16, fontWeight: '900', lineHeight: 18 },
-  crossWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', borderRadius: CIRCLE / 2 },
+  crossWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', borderRadius: CIRCLE / 2 },
   cross: { fontSize: 18, fontWeight: '900' },
 });
 
@@ -481,7 +482,7 @@ export function HawkEyeModal({ visible, onClose, token }: Props) {
   const [taskList, setTaskList]         = useState<Task[]>([]);
   const [overlayMap, setOverlayMap]     = useState<OverlayMap>({});
   const [overlayLoading, setOverlayLoading] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const now = new Date();
   const rangeFrom = addMonths(now, -3).toISOString().slice(0, 10);

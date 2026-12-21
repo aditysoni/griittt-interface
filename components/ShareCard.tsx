@@ -1,5 +1,6 @@
 import React, { forwardRef, useCallback, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { BG, GlyphName, INK, Tier, TIERS } from './art/glyphs';
 import { Medal } from './art/Medal';
@@ -63,7 +64,7 @@ const PAD = 20;
 const HERO_W = SHARE_CARD_W - PAD * 2;
 const HERO_H = 208;
 
-export const ShareCard = forwardRef<View, ShareCardProps>(function ShareCard(p, ref) {
+export const ShareCard = forwardRef<ViewInstance, ShareCardProps>(function ShareCard(p, ref) {
   const days = p.durationDays ?? (typeof p.bigNumber === 'number' ? p.bigNumber : undefined);
   const kicker = p.kicker ?? (
     p.variant === 'challenge' ? `${days ?? ''}-DAY CHALLENGE`
@@ -190,7 +191,7 @@ const nextFrame = () => new Promise<void>(r => requestAnimationFrame(() => r()))
  * inside the modal too — a modal is its own window.
  */
 export function useShareCard() {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const [card, setCard] = useState<(ShareCardProps & { nonce: number }) | null>(null);
   const ready = useRef<() => void>(() => {});
   const busy = useRef(false);

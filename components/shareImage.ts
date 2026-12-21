@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { NativeModules, Share, TurboModuleRegistry, View } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
 export type ShareFallback = { message: string; title?: string };
@@ -26,7 +27,7 @@ function hasImageShare(): boolean {
  * to the old text share.
  */
 export async function shareView(
-  ref: RefObject<View | null>,
+  ref: RefObject<ViewInstance | null>,
   fallback: ShareFallback,
   opts: { pixelRatio?: number } = {},
 ): Promise<boolean> {
@@ -58,7 +59,7 @@ export async function shareView(
   }
 }
 
-function measure(v: View): Promise<{ width: number; height: number }> {
+function measure(v: ViewInstance): Promise<{ width: number; height: number }> {
   return new Promise(resolve => {
     try { v.measure((_x, _y, width, height) => resolve({ width: width || 0, height: height || 0 })); }
     catch { resolve({ width: 0, height: 0 }); }

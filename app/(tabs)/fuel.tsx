@@ -3,6 +3,7 @@ import {
   ActivityIndicator, Alert, Animated, Modal, Platform, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import type { ScrollViewInstance, TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
@@ -630,7 +631,7 @@ const ITEM_W = 56;
 const SCORES = [0,1,2,3,4,5,6,7,8,9,10];
 
 function QualityScroll({ value, onChange, theme }: { value: number; onChange: (n: number) => void; theme: any }) {
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
 
   React.useEffect(() => {
     scrollRef.current?.scrollTo({ x: value * ITEM_W, animated: true });
@@ -713,10 +714,10 @@ function MacroTracker({ items, theme, targets, onQuickLog }: {
   const [focused, setFocused] = React.useState<string | null>(null);
   const [saving, setSaving]   = React.useState(false);
 
-  const calRef  = React.useRef<TextInput>(null);
-  const proRef  = React.useRef<TextInput>(null);
-  const carbRef = React.useRef<TextInput>(null);
-  const fatRef  = React.useRef<TextInput>(null);
+  const calRef  = React.useRef<TextInputInstance>(null);
+  const proRef  = React.useRef<TextInputInstance>(null);
+  const carbRef = React.useRef<TextInputInstance>(null);
+  const fatRef  = React.useRef<TextInputInstance>(null);
 
   const hasInput = !!(inputCal || inputPro || inputCarb || inputFat);
 
@@ -764,7 +765,7 @@ function MacroTracker({ items, theme, targets, onQuickLog }: {
                 isBottom && { borderTopColor: theme.border, borderTopWidth: 1 },
                 isFocused && { backgroundColor: cell.color + '12' },
               ]}
-              onPress={() => (cell.ref as React.RefObject<TextInput>).current?.focus()}
+              onPress={() => (cell.ref as React.RefObject<TextInputInstance | null>).current?.focus()}
               activeOpacity={0.75}
             >
               <View style={mt.cellHeader}>
@@ -775,7 +776,7 @@ function MacroTracker({ items, theme, targets, onQuickLog }: {
               </View>
               <View style={mt.cellValRow}>
                 <TextInput
-                  ref={cell.ref as React.RefObject<TextInput>}
+                  ref={cell.ref as React.RefObject<TextInputInstance | null>}
                   style={[mt.cellInput, { color: displayVal ? cell.color : theme.textTertiary, fontFamily: 'SpaceGrotesk_700Bold' }]}
                   value={cell.input}
                   onChangeText={cell.setInput as (v: string) => void}
@@ -848,10 +849,10 @@ function FoodItemCard({ item, theme, onDelete, onUpdate }: {
   const [focused, setFocused] = React.useState<string | null>(null);
   const [saving, setSaving]   = React.useState(false);
 
-  const calRef  = React.useRef<TextInput>(null);
-  const proRef  = React.useRef<TextInput>(null);
-  const carbRef = React.useRef<TextInput>(null);
-  const fatRef  = React.useRef<TextInput>(null);
+  const calRef  = React.useRef<TextInputInstance>(null);
+  const proRef  = React.useRef<TextInputInstance>(null);
+  const carbRef = React.useRef<TextInputInstance>(null);
+  const fatRef  = React.useRef<TextInputInstance>(null);
 
   const origCal  = item.calories != null ? String(Math.round(item.calories)) : '';
   const origPro  = item.protein  != null ? String(Math.round(item.protein))  : '';
