@@ -461,7 +461,19 @@ export type SetEntry = {
 
 export type ExerciseEntry = {
   name: string;
+  /** Library id (lib/exercises) when picked from the library; absent for typed-in names. */
+  exerciseId?: string;
   sets: SetEntry[];
+};
+
+/** Per-exercise history: what you did last time and your heaviest set. */
+export type ExerciseStat = {
+  key: string;          // exerciseId, or the lower-cased name for typed-in exercises
+  name: string;
+  lastDate: string;     // YYYY-MM-DD
+  lastSets: SetEntry[];
+  bestWeight: number;   // kg; 0 = only bodyweight so far
+  bestReps: number;     // most reps done at bestWeight
 };
 
 export type TrainingType = 'gym' | 'sports' | 'cardio';
@@ -553,6 +565,10 @@ export const strength = {
 
   history: (token: string, from: string, to: string) =>
     request<Array<{ date: string; score: number }>>(`/strength/history?from=${from}&to=${to}`, {}, token),
+
+  /** Last sets + best weight per exercise, across all past gym logs. */
+  exerciseStats: (token: string) =>
+    request<ExerciseStat[]>('/strength/exercise-stats', {}, token),
 };
 
 export type FoodLog = {

@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
+  Alert, Modal, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import {
   strength, WorkoutLog, today, shiftDate,
-  BodyPart, SetEntry, ExerciseEntry, TrainingType,
-  BODY_PARTS, EXERCISE_SUGGESTIONS, SPORTS_SUGGESTIONS,
+  BodyPart, TrainingType,
+  BODY_PARTS, SPORTS_SUGGESTIONS,
 } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -87,13 +87,6 @@ export default function StrengthScreen() {
   // Training type selected from the inline row
   const [trainingType, setTrainingType] = useState<TrainingType | null>(null);
 
-  // GYM flow
-  const [activeBodyPart, setActiveBodyPart] = useState<BodyPart | null>(null);
-  const [exerciseList, setExerciseList]     = useState<ExerciseEntry[]>([]);
-  const [exName, setExName]                 = useState('');
-  const [exSets, setExSets]                 = useState<SetEntry[]>([]);
-  const [setReps, setSetReps]               = useState('');
-  const [setWeight, setSetWeight]           = useState('');
 
   // SPORTS flow
   const [sportName, setSportName]           = useState('');
@@ -133,6 +126,12 @@ export default function StrengthScreen() {
       .catch(() => {});
   }
   useEffect(() => { load(selectedDate).finally(() => setLoading(false)); }, [token, selectedDate]);
+  // Coming back from the workout screen: show the session that was just saved.
+  const firstFocus = useRef(true);
+  useFocusEffect(useCallback(() => {
+    if (firstFocus.current) { firstFocus.current = false; return; }
+    load(selectedDate);
+  }, [token, selectedDate]));
   const onRefresh = useCallback(async () => { setRefreshing(true); await load(selectedDate); setRefreshing(false); }, [token, selectedDate]);
 
   // Today's score = max of today's session scores, or 0 if nothing logged.
@@ -149,63 +148,11 @@ export default function StrengthScreen() {
     finally { setSubmitting(false); }
   }
 
-  // ── GYM helpers ─────────────────────────────────────────────────────────────
+  // ── GYM ─────────────────────────────────────────────────────────────────────
+  // Logging happens on the workout screen (app/workout.tsx); this tab reloads
+  // when you come back to it.
   function openBodyPart(bp: BodyPart) {
-    setActiveBodyPart(bp);
-    setExerciseList([]);
-    setExName(''); setExSets([]); setSetReps(''); setSetWeight('');
-  }
-
-  function addSet() {
-    const reps   = Number(setReps)   || 0;
-    const weight = Number(setWeight) || 0;
-    if (reps <= 0) { Alert.alert('Missing', 'Enter reps for this set.'); return; }
-    setExSets(prev => [...prev, { reps, weight }]);
-    setSetReps(''); setSetWeight('');
-  }
-
-  function removeSet(i: number) {
-    setExSets(prev => prev.filter((_, idx) => idx !== i));
-  }
-
-  function saveExercise() {
-    if (!exName.trim()) { Alert.alert('Missing', 'Pick or enter an exercise name.'); return; }
-    if (exSets.length === 0) { Alert.alert('Missing', 'Add at least one set.'); return; }
-    setExerciseList(prev => [...prev, { name: exName.trim(), sets: exSets }]);
-    setExName(''); setExSets([]); setSetReps(''); setSetWeight('');
-  }
-
-  function removeExercise(i: number) {
-    setExerciseList(prev => prev.filter((_, idx) => idx !== i));
-  }
-
-  async function saveGymSession() {
-    if (!token || !activeBodyPart) return;
-    // If user has pending set/exercise data, commit it
-    let finalList = exerciseList;
-    if (exName.trim() && exSets.length > 0) {
-      finalList = [...exerciseList, { name: exName.trim(), sets: exSets }];
-    }
-    if (finalList.length === 0) { Alert.alert('No exercises', 'Add at least one exercise.'); return; }
-
-    setSubmitting(true);
-    try {
-      await strength.log(token, {
-        mode: 'detailed',
-        date: selectedDate,
-        category: 'strength',
-        bodyPart: activeBodyPart,
-        activity: BODY_PARTS.find(b => b.key === activeBodyPart)?.label.toLowerCase(),
-        intensity: 7,
-        exercises: finalList,
-        streak: 0,
-      });
-      setActiveBodyPart(null);
-      setExerciseList([]); setExName(''); setExSets([]);
-      setTrainingType(null);
-      await load(selectedDate);
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setSubmitting(false); }
+    router.push({ pathname: '/workout', params: { body: bp } });
   }
 
   // ── SPORTS submit ───────────────────────────────────────────────────────────
@@ -254,8 +201,6 @@ export default function StrengthScreen() {
 
   if (loading) return <LoadingScreen />;
 
-  const activeBodyPartMeta = BODY_PARTS.find(b => b.key === activeBodyPart);
-  const suggestions = activeBodyPart ? EXERCISE_SUGGESTIONS[activeBodyPart] : [];
 
   return (
     <DarkBackground><SafeAreaView style={s.safe} edges={['top']}>
@@ -573,153 +518,6 @@ export default function StrengthScreen() {
       </ScrollView>
       </DateSwipe>
 
-      {/* ── GYM body-part / multi-set exercise modal ── */}
-      <Modal visible={!!activeBodyPart} transparent animationType="slide" onRequestClose={() => setActiveBodyPart(null)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <Pressable style={[ef.backdrop, { backgroundColor: theme.backdrop }]} onPress={() => setActiveBodyPart(null)} />
-          <View style={[ef.sheet, { backgroundColor: theme.cardElevated }]}>
-            <View style={[ef.handle, { backgroundColor: theme.border }]} />
-            <View style={ef.header}>
-              {!!activeBodyPart && (
-                <GlyphIcon
-                  name={BODY_PART_GLYPHS[activeBodyPart] ?? 'dumbbell'}
-                  color={BODY_PART_COLORS[activeBodyPart] ?? '#22A664'}
-                  size={30}
-                />
-              )}
-              <Text style={[ef.headerTitle, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{activeBodyPartMeta?.label}</Text>
-              <View style={{ flex: 1 }} />
-              <TouchableOpacity onPress={() => setActiveBodyPart(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons name="close" size={20} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-              {/* Exercise picker */}
-              <View style={ef.labelRow}>
-                <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>EXERCISE</Text>
-                <TouchableOpacity
-                  hitSlop={8}
-                  onPress={() => {
-                    const part = activeBodyPart;
-                    setActiveBodyPart(null);
-                    router.push({ pathname: '/exercises', params: part ? { body: part } : {} });
-                  }}
-                >
-                  <Text style={[ef.howTo, { color: theme.text }]}>How to do these ›</Text>
-                </TouchableOpacity>
-              </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ef.suggestRow}>
-                {suggestions.map(sg => (
-                  <TouchableOpacity
-                    key={sg}
-                    style={[ef.suggestChip, { borderColor: exName === sg ? theme.text : theme.border, backgroundColor: exName === sg ? theme.text : (theme.isDark ? '#2A2A2A' : '#FFFFFF') }]}
-                    onPress={() => setExName(sg)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[ef.suggestText, {
-                      color: exName === sg ? theme.bg : theme.textSecondary,
-                      fontFamily: 'Inter_700Bold',
-                    }]}>{sg}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <TextInput
-                style={[ef.nameInput, { color: theme.text, borderColor: theme.border, fontFamily: 'Inter_700Bold', backgroundColor: theme.isDark ? '#2A2A2A' : '#FFFFFF' }]}
-                value={exName} onChangeText={setExName}
-                placeholder="Or type the exercise..."
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="words"
-              />
-
-              {/* Sets list (already added for the current exercise) */}
-              {exSets.length > 0 && (
-                <>
-                  <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                    SETS — {exSets.length} added
-                  </Text>
-                  {exSets.map((st, i) => (
-                    <View key={i} style={[ef.setRow, { borderColor: theme.border, backgroundColor: theme.isDark ? '#2A2A2A' : '#FFFFFF' }]}>
-                      <Text style={[ef.setIdx, { color: theme.textSecondary, fontFamily: 'Inter_900Black' }]}>{i + 1}</Text>
-                      <Text style={[ef.setMeta, { color: theme.text, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-                        {st.reps} reps{st.weight > 0 ? ` · ${st.weight} kg` : ''}
-                      </Text>
-                      <View style={{ flex: 1 }} />
-                      <TouchableOpacity onPress={() => removeSet(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="close" size={14} color={theme.textSecondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </>
-              )}
-
-              {/* Add set form */}
-              <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                {exSets.length === 0 ? 'FIRST SET' : `SET ${exSets.length + 1}`}
-              </Text>
-              <View style={ef.numRow}>
-                <NumField label="REPS"   value={setReps}   onChange={setSetReps}   theme={theme} />
-                <NumField label="WEIGHT" unit="kg" value={setWeight} onChange={setSetWeight} theme={theme} />
-              </View>
-
-              <TouchableOpacity
-                style={[ef.addSetBtn, { borderColor: theme.text }]}
-                onPress={addSet}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="add" size={16} color={theme.text} />
-                <Text style={[ef.addSetBtnText, { color: theme.text, fontFamily: 'Inter_900Black' }]}>ADD SET</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[ef.saveExBtn, { backgroundColor: theme.overlay, opacity: (exSets.length === 0 || !exName.trim()) ? 0.4 : 1 }]}
-                onPress={saveExercise}
-                disabled={exSets.length === 0 || !exName.trim()}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="checkmark" size={14} color={theme.text} />
-                <Text style={[ef.saveExBtnText, { color: theme.text, fontFamily: 'Inter_900Black' }]}>SAVE EXERCISE</Text>
-              </TouchableOpacity>
-
-              {/* List of saved exercises in this session */}
-              {exerciseList.length > 0 && (
-                <>
-                  <View style={[ef.divider, { backgroundColor: theme.border }]} />
-                  <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                    THIS SESSION ({exerciseList.length})
-                  </Text>
-                  {exerciseList.map((ex, i) => (
-                    <View key={i} style={[ef.exItem, { borderColor: theme.border }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[ef.exName, { color: theme.text, fontFamily: 'Inter_700Bold' }]}>{ex.name}</Text>
-                        <Text style={[ef.exMeta, { color: theme.textSecondary, fontFamily: 'SpaceGrotesk_500Medium' }]}>
-                          {ex.sets.length} {ex.sets.length === 1 ? 'set' : 'sets'}
-                          {' · '}
-                          {ex.sets.map(st => `${st.reps}${st.weight > 0 ? `@${st.weight}` : ''}`).join(', ')}
-                        </Text>
-                      </View>
-                      <TouchableOpacity onPress={() => removeExercise(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="trash-outline" size={14} color={theme.textSecondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </>
-              )}
-
-              <TouchableOpacity
-                style={[ef.finalSaveBtn, { backgroundColor: theme.text, opacity: ((exerciseList.length === 0 && exSets.length === 0) || submitting) ? 0.4 : 1 }]}
-                onPress={saveGymSession}
-                disabled={(exerciseList.length === 0 && exSets.length === 0) || submitting}
-                activeOpacity={0.8}
-              >
-                <Text style={[ef.finalSaveText, { color: theme.bg, fontFamily: 'Inter_900Black' }]}>
-                  {submitting ? 'SAVING...' : 'SAVE SESSION →'}
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
     </SafeAreaView></DarkBackground>
   );
 }
@@ -1045,35 +843,9 @@ const ssc = StyleSheet.create({
 
 // Exercise form modal styles
 const ef = StyleSheet.create({
-  backdrop:        { flex: 1 },
-  sheet:           { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, maxHeight: '92%' },
-  handle:          { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
-  header:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
-  headerTitle:     { fontSize: 16, letterSpacing: 3 },
-  label:           { fontSize: 8, letterSpacing: 2.5, paddingHorizontal: 20, marginTop: 14, marginBottom: 8 },
-  labelRow:        { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingRight: 20 },
-  howTo:           { fontSize: 12, fontFamily: 'Inter_700Bold', textDecorationLine: 'underline' },
-  suggestRow:      { paddingHorizontal: 20, gap: 8 },
-  suggestChip:     { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
-  suggestText:     { fontSize: 10, letterSpacing: 1 },
-  nameInput:       { marginHorizontal: 20, marginTop: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  setRow:          { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 6, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderRadius: 10 },
-  setIdx:          { fontSize: 13, width: 18 },
-  setMeta:         { fontSize: 14 },
-  numRow:          { flexDirection: 'row', paddingHorizontal: 20, gap: 8 },
   numField:        { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
   numLabel:        { fontSize: 8, letterSpacing: 1.5 },
   numInput:        { fontSize: 22 },
-  addSetBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 20, marginTop: 12, paddingVertical: 12, borderWidth: 1, borderRadius: 10, borderStyle: 'dashed' },
-  addSetBtnText:   { fontSize: 10, letterSpacing: 3 },
-  saveExBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 20, marginTop: 10, paddingVertical: 12, borderRadius: 10 },
-  saveExBtnText:   { fontSize: 10, letterSpacing: 3 },
-  divider:         { height: 1, marginHorizontal: 20, marginTop: 18, marginBottom: 4 },
-  exItem:          { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 8, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderRadius: 10 },
-  exName:          { fontSize: 12, letterSpacing: 0.3 },
-  exMeta:          { fontSize: 10, marginTop: 2 },
-  finalSaveBtn:    { marginHorizontal: 20, marginTop: 24, paddingVertical: 16, alignItems: 'center', borderRadius: 12 },
-  finalSaveText:   { fontSize: 11, letterSpacing: 4 },
 });
 
 // Session card styles

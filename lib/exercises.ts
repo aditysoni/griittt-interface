@@ -212,3 +212,22 @@ export function equipmentLabel(eq: string): string {
 }
 
 export const levelLabel = (l: Exercise['level']) => titleCase(l);
+
+/** The Strength tab's body part for a library exercise (what a session is filed under). */
+export function strengthPartOf(e: Exercise): 'chest' | 'back' | 'shoulders' | 'legs' | 'biceps' | 'triceps' | 'abs' | 'cardio' {
+  if (e.category === 'cardio') return 'cardio';
+  const m = e.primary[0] ?? '';
+  if (m === 'chest') return 'chest';
+  if (['lats', 'middle back', 'lower back', 'traps'].includes(m)) return 'back';
+  if (['shoulders', 'neck'].includes(m)) return 'shoulders';
+  if (['biceps', 'forearms'].includes(m)) return 'biceps';
+  if (m === 'triceps') return 'triceps';
+  if (m === 'abdominals') return 'abs';
+  return 'legs';
+}
+
+/** Popular exercises for a body filter key (as used by the library chips). */
+export function popularFor(bodyKey: string): Exercise[] {
+  const body = BODY_FILTERS.find(f => f.key === bodyKey) ?? BODY_FILTERS[0];
+  return searchExercises({ query: '', body, equip: EQUIP_FILTERS[0], level: 'any', popularOnly: true });
+}

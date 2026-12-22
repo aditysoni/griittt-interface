@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ export default function ExerciseDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const st = useMemo(() => makeStyles(theme), [theme]);
   const e = id ? getExercise(id) : undefined;
   const [allSteps, setAllSteps] = useState(false);
@@ -100,6 +101,18 @@ export default function ExerciseDetail() {
 
             <Text style={st.credit}>Exercise photos and text: free-exercise-db (public domain)</Text>
           </ScrollView>
+        )}
+        {e && (
+          <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <TouchableOpacity
+              style={st.logBtn}
+              onPress={() => router.push({ pathname: '/workout', params: { exercise: e.id } })}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={20} color={theme.bg} />
+              <Text style={st.logText}>Log this exercise</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </SafeAreaView>
     </DarkBackground>
@@ -212,6 +225,10 @@ const makeStyles = (t: AppTheme) => StyleSheet.create({
   simThumb: { width: 48, height: 48, borderRadius: 10, overflow: 'hidden', backgroundColor: t.card },
   simName: { fontSize: 14, color: t.text, fontFamily: 'Inter_700Bold' },
   simMeta: { fontSize: 12, color: t.textSecondary, fontFamily: 'Inter_500Medium', marginTop: 2 },
+
+  footer: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, backgroundColor: t.bg },
+  logBtn: { flexDirection: 'row', gap: 6, height: 54, borderRadius: 16, backgroundColor: t.text, alignItems: 'center', justifyContent: 'center' },
+  logText: { fontSize: 16, color: t.bg, fontFamily: 'Inter_800ExtraBold' },
 
   credit: { fontSize: 11, color: t.textTertiary, fontFamily: 'Inter_400Regular', marginTop: 32, textAlign: 'center' },
 });
