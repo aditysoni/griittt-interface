@@ -4,7 +4,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet,
+  Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, Vibration, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { DarkBackground } from '../components/DarkBackground';
 import { useTheme, AppTheme } from '../components/ThemeContext';
 import { useAuth } from '../lib/auth';
 import { BODY_PARTS, BodyPart, ExerciseEntry, strength, today } from '../lib/api';
+import { EFFORTS, EffortKey } from '../lib/effort';
 import {
   BODY_FILTERS, EQUIP_FILTERS, Exercise, bodyFilterFor, equipmentLabel, getExercise, imageUrl,
   muscleLabel, popularFor, searchExercises, strengthPartOf,
@@ -53,12 +54,22 @@ export default function WorkoutScreen() {
   const [items, setItems] = useState<Item[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Pre-selected so saving stays one tap; it sets the session's intensity.
+  const [effort, setEffort] = useState<EffortKey>('good');
   const [saved, setSaved] = useState<{ records: string[]; count: number } | null>(null);
 
   // Rest timer: an end time, so it stays right even if renders are delayed.
   const [restEnd, setRestEnd] = useState<number | null>(null);
   const [restLen, setRestLen] = useState(DEFAULT_REST);
   const [, setTick] = useState(0);
+
+  // Typing a weight: keep the footer short so the sets stay visible above the keyboard.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setTyping(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   const statsRef = useRef<StatsMap>({});
   statsRef.current = stats;
@@ -159,7 +170,7 @@ export default function WorkoutScreen() {
         category: 'strength',
         bodyPart: part,
         activity: BODY_PARTS.find(b => b.key === part)?.label.toLowerCase(),
-        intensity: 7,
+        intensity: EFFORTS.find(x => x.key === effort)!.intensity,
         exercises: entries,
         streak: 0,
       });
@@ -183,7 +194,7 @@ export default function WorkoutScreen() {
           <View style={st.doneIcon}><Ionicons name="checkmark" size={40} color={theme.bg} /></View>
           <Text style={st.doneTitle}>Workout saved</Text>
           <Text style={st.doneSub}>
-            {saved.count} exercise{saved.count === 1 ? '' : 's'} · {setCount} set{setCount === 1 ? '' : 's'}
+            {saved.count} exercise{saved.count === 1 ? '' : 's'} · {setCount} set{setCount === 1 ? '' : 's'} · {EFFORTS.find(x => x.key === effort)!.emoji} {EFFORTS.find(x => x.key === effort)!.label}
           </Text>
           {saved.records.length > 0 && (
             <View style={st.recordBox}>
@@ -259,6 +270,28 @@ export default function WorkoutScreen() {
                 <TouchableOpacity onPress={() => setRestEnd(null)} style={[st.restBtn, st.restSkip]} hitSlop={6}>
                   <Text style={[st.restBtnText, { color: theme.bg }]}>Skip</Text>
                 </TouchableOpacity>
+              </View>
+            )}
+            {entries.length > 0 && !typing && (
+              <View style={st.effortWrap}>
+                <Text style={st.effortQ}>How hard was it?</Text>
+                <View style={st.effortRow}>
+                  {EFFORTS.map(x => {
+                    const on = x.key === effort;
+                    return (
+                      <TouchableOpacity
+                        key={x.key}
+                        onPress={() => { setEffort(x.key); Haptics.selectionAsync().catch(() => {}); }}
+                        style={[st.effort, on ? { backgroundColor: theme.text, borderColor: theme.text } : { borderColor: theme.border }]}
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`Effort: ${x.label}`}
+                      >
+                        <Text style={st.effortEmoji}>{x.emoji}</Text>
+                        <Text numberOfLines={1} style={[st.effortLabel, { color: on ? theme.bg : theme.textSecondary }]}>{x.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
             )}
             <TouchableOpacity
@@ -585,6 +618,12 @@ const makeStyles = (t: AppTheme) => StyleSheet.create({
   restBtn: { height: 38, paddingHorizontal: 12, borderRadius: 12, backgroundColor: t.overlayMid, justifyContent: 'center' },
   restSkip: { backgroundColor: t.text },
   restBtnText: { fontSize: 13, color: t.text, fontFamily: 'Inter_800ExtraBold' },
+  effortWrap: { marginBottom: 10 },
+  effortQ: { fontSize: 12, color: t.textSecondary, fontFamily: 'Inter_700Bold', marginBottom: 8 },
+  effortRow: { flexDirection: 'row', gap: 8 },
+  effort: { flex: 1, height: 52, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  effortEmoji: { fontSize: 18 },
+  effortLabel: { fontSize: 11, fontFamily: 'Inter_700Bold' },
   primaryBtn: { height: 54, borderRadius: 16, backgroundColor: t.text, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   primaryText: { fontSize: 16, color: t.bg, fontFamily: 'Inter_800ExtraBold' },
 

@@ -22,6 +22,7 @@ import { useTheme } from '../../components/ThemeContext';
 import { GlyphIcon } from '../../components/art/GlyphIcon';
 import { EmptyArt } from '../../components/art/Spot';
 import { GlyphName } from '../../components/art/glyphs';
+import { effortFor } from '../../lib/effort';
 
 const RATING_LABELS = ['Rest','Very light','Light','Easy','Moderate','Medium','Good','Strong','Very strong','Excellent','Elite'];
 
@@ -135,6 +136,7 @@ export default function StrengthScreen() {
   const onRefresh = useCallback(async () => { setRefreshing(true); await load(selectedDate); setRefreshing(false); }, [token, selectedDate]);
 
   // Today's score = max of today's session scores, or 0 if nothing logged.
+  const workoutLoggedToday = logs.some(l => l.mode === 'detailed' && l.category === 'strength');
   const todayScore = logs.length > 0 ? Math.max(...logs.map(l => l.score ?? 0)) : 0;
 
   // ── Quick log ────────────────────────────────────────────────────────────────
@@ -245,8 +247,20 @@ export default function StrengthScreen() {
         )}
 
         {!loadError && <>
+        {/* A gym workout logged today already carries its own "how hard was it",
+            so the separate quick rating would double-count the same session. */}
+        {isToday && workoutLoggedToday && (
+          <View style={[s.ratedCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <Ionicons name="checkmark-circle" size={22} color={theme.success} />
+            <View style={{ flex: 1 }}>
+              <Text style={[s.ratedTitle, { color: theme.text }]}>Today's workout is logged</Text>
+              <Text style={[s.ratedSub, { color: theme.textSecondary }]}>Effort rated when you saved it. Nothing else to do.</Text>
+            </View>
+          </View>
+        )}
+
         {/* Rating hero card */}
-        {isToday && (() => {
+        {isToday && !workoutLoggedToday && (() => {
           const tier = RATING_TIERS.find(t => rating <= t.upTo) ?? RATING_TIERS[4];
           return (
             <View style={[s.heroCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -644,6 +658,14 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
 
       {!isQuick && log.category === 'strength' && exercises.length > 0 && (
         <View style={sc.body}>
+          {(() => {
+            const eff = effortFor(log.intensity);
+            return eff ? (
+              <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold', marginBottom: 4 }]}>
+                {eff.emoji} {eff.label.toUpperCase()}
+              </Text>
+            ) : null;
+          })()}
           {exercises.map((ex, i) => (
             <View key={i} style={sc.exRow}>
               <View style={{ flex: 1 }}>
@@ -663,6 +685,9 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
 // ── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   safe:           { flex: 1 },
+  ratedCard:      { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 16, borderRadius: 20, borderWidth: 1 },
+  ratedTitle:     { fontSize: 15, fontFamily: 'Inter_800ExtraBold' },
+  ratedSub:       { fontSize: 12, fontFamily: 'Inter_500Medium', marginTop: 2 },
   topBar:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6, gap: 10 },
   modeLabel:      { fontSize: 10, letterSpacing: 1.5 },
   topIcon:        { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
