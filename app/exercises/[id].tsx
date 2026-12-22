@@ -6,10 +6,14 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
-import { equipmentLabel, getExercise, imageUrl, levelLabel, muscleLabel } from '../../lib/exercises';
+import {
+  Exercise, equipmentLabel, getExercise, imageUrl, levelLabel, muscleLabel, similarExercises,
+} from '../../lib/exercises';
 
 /** How long each position (start, end) shows in the movement preview. */
 const FRAME_MS = 1000;
+/** Steps shown before "Show all": enough to do the move, short enough to read mid-set. */
+const KEY_STEPS = 3;
 
 export default function ExerciseDetail() {
   const router = useRouter();
@@ -17,6 +21,9 @@ export default function ExerciseDetail() {
   const { theme } = useTheme();
   const st = useMemo(() => makeStyles(theme), [theme]);
   const e = id ? getExercise(id) : undefined;
+  const [allSteps, setAllSteps] = useState(false);
+  const similar = useMemo(() => (e ? similarExercises(e) : []), [e]);
+  const steps = e ? (allSteps ? e.steps : e.steps.slice(0, KEY_STEPS)) : [];
 
   return (
     <DarkBackground>
@@ -34,7 +41,7 @@ export default function ExerciseDetail() {
             <Text style={st.sectionText}>This exercise isn't in the library.</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={st.body}>
+          <ScrollView key={e.id} contentContainerStyle={st.body}>
             {e.images.length > 0 && <MovementPreview images={e.images} st={st} theme={theme} />}
 
             <Text style={st.title}>{e.name}</Text>
@@ -64,11 +71,29 @@ export default function ExerciseDetail() {
             {e.steps.length > 0 && (
               <>
                 <Text style={st.section}>HOW TO DO IT</Text>
-                {e.steps.map((s, i) => (
+                {steps.map((s, i) => (
                   <View key={i} style={st.step}>
                     <Text style={st.stepNum}>{i + 1}</Text>
                     <Text style={st.sectionText}>{s}</Text>
                   </View>
+                ))}
+                {e.steps.length > KEY_STEPS && (
+                  <TouchableOpacity onPress={() => setAllSteps(v => !v)} style={st.moreBtn} hitSlop={8}>
+                    <Text style={st.moreText}>
+                      {allSteps ? 'Show less' : `Show all ${e.steps.length} steps`}
+                    </Text>
+                    <Ionicons name={allSteps ? 'chevron-up' : 'chevron-down'} size={14} color={theme.text} />
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
+
+            {similar.length > 0 && (
+              <>
+                <Text style={st.section}>SIMILAR EXERCISES</Text>
+                <Text style={st.legend}>Same muscle, different equipment: handy when a machine is taken.</Text>
+                {similar.map(x => (
+                  <SimilarRow key={x.id} x={x} st={st} theme={theme} onPress={() => router.push(`/exercises/${x.id}`)} />
                 ))}
               </>
             )}
@@ -128,6 +153,21 @@ function MovementPreview({ images, st, theme }: { images: string[]; st: Styles; 
   );
 }
 
+function SimilarRow({ x, st, theme, onPress }: { x: Exercise; st: Styles; theme: AppTheme; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={st.simRow} onPress={onPress} activeOpacity={0.7}>
+      <View style={st.simThumb}>
+        <Image source={imageUrl(x.images[0])} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={st.simName} numberOfLines={1}>{x.name}</Text>
+        <Text style={st.simMeta} numberOfLines={1}>{equipmentLabel(x.equipment)} · {levelLabel(x.level)}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={theme.textTertiary} />
+    </TouchableOpacity>
+  );
+}
+
 function Tag({ st, label }: { st: Styles; label: string }) {
   return <View style={st.tag}><Text style={st.tagText}>{label}</Text></View>;
 }
@@ -164,6 +204,14 @@ const makeStyles = (t: AppTheme) => StyleSheet.create({
   step: { flexDirection: 'row', gap: 12, marginTop: 12 },
   stepNum: { width: 22, fontSize: 15, color: t.text, fontFamily: 'SpaceGrotesk_700Bold' },
   sectionText: { flex: 1, fontSize: 15, lineHeight: 22, color: t.textSecondary, fontFamily: 'Inter_500Medium' },
+
+  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 14, marginLeft: 34 },
+  moreText: { fontSize: 13, color: t.text, fontFamily: 'Inter_700Bold', textDecorationLine: 'underline' },
+
+  simRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  simThumb: { width: 48, height: 48, borderRadius: 10, overflow: 'hidden', backgroundColor: t.card },
+  simName: { fontSize: 14, color: t.text, fontFamily: 'Inter_700Bold' },
+  simMeta: { fontSize: 12, color: t.textSecondary, fontFamily: 'Inter_500Medium', marginTop: 2 },
 
   credit: { fontSize: 11, color: t.textTertiary, fontFamily: 'Inter_400Regular', marginTop: 32, textAlign: 'center' },
 });

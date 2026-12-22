@@ -447,6 +447,18 @@ export default function StrengthScreen() {
                     );
                   })}
                 </View>
+                <TouchableOpacity
+                  style={[s.libraryCard, { borderColor: theme.border, backgroundColor: theme.isDark ? '#1A1A1A' : '#FFFFFF' }]}
+                  onPress={() => router.push('/exercises')}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="book-outline" size={20} color={theme.text} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.libraryCardTitle, { color: theme.text }]}>Not sure what to do?</Text>
+                    <Text style={[s.libraryCardSub, { color: theme.textSecondary }]}>Browse exercises with photos and how-to steps</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                </TouchableOpacity>
               </>
             )}
 
@@ -584,7 +596,19 @@ export default function StrengthScreen() {
 
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
               {/* Exercise picker */}
-              <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>EXERCISE</Text>
+              <View style={ef.labelRow}>
+                <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>EXERCISE</Text>
+                <TouchableOpacity
+                  hitSlop={8}
+                  onPress={() => {
+                    const part = activeBodyPart;
+                    setActiveBodyPart(null);
+                    router.push({ pathname: '/exercises', params: part ? { body: part } : {} });
+                  }}
+                >
+                  <Text style={[ef.howTo, { color: theme.text }]}>How to do these ›</Text>
+                </TouchableOpacity>
+              </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ef.suggestRow}>
                 {suggestions.map(sg => (
                   <TouchableOpacity
@@ -845,6 +869,9 @@ const s = StyleSheet.create({
   modeLabel:      { fontSize: 10, letterSpacing: 1.5 },
   topIcon:        { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   libraryBtn:     { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1 },
+  libraryCard:    { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
+  libraryCardTitle: { fontSize: 14, fontFamily: 'Inter_800ExtraBold' },
+  libraryCardSub: { fontSize: 12, fontFamily: 'Inter_500Medium', marginTop: 2 },
   libraryText:    { fontSize: 10, letterSpacing: 1.5, fontFamily: 'Inter_900Black' },
   datesRow:       { paddingHorizontal: 14, paddingBottom: 8 },
   scroll:         { paddingBottom: 120 },
@@ -1024,6 +1051,8 @@ const ef = StyleSheet.create({
   header:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
   headerTitle:     { fontSize: 16, letterSpacing: 3 },
   label:           { fontSize: 8, letterSpacing: 2.5, paddingHorizontal: 20, marginTop: 14, marginBottom: 8 },
+  labelRow:        { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingRight: 20 },
+  howTo:           { fontSize: 12, fontFamily: 'Inter_700Bold', textDecorationLine: 'underline' },
   suggestRow:      { paddingHorizontal: 20, gap: 8 },
   suggestChip:     { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
   suggestText:     { fontSize: 10, letterSpacing: 1 },

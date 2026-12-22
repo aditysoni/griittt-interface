@@ -75,23 +75,83 @@ export const EQUIP_FILTERS: EquipFilter[] = [
   { key: 'other', label: 'Other', values: ['other', 'foam roll', 'medicine ball', 'exercise ball'] },
 ];
 
+// ── Popular ─────────────────────────────────────────────────────────────────
+// What the library opens on. Most of the 897 are variations nobody looks for
+// ("Squat with Plate Movers"); these are the moves most people actually do,
+// in roughly the order a beginner would look for them within each body part.
+export const POPULAR_IDS: string[] = [
+  // chest
+  'Barbell_Bench_Press_-_Medium_Grip', 'Dumbbell_Bench_Press', 'Pushups', 'Incline_Dumbbell_Press',
+  'Barbell_Incline_Bench_Press_-_Medium_Grip', 'Dumbbell_Flyes', 'Cable_Crossover', 'Dips_-_Chest_Version',
+  // back
+  'Pullups', 'Wide-Grip_Lat_Pulldown', 'Chin-Up', 'Bent_Over_Barbell_Row', 'One-Arm_Dumbbell_Row',
+  'Seated_Cable_Rows', 'Barbell_Deadlift', 'Hyperextensions_Back_Extensions', 'Barbell_Shrug',
+  // shoulders
+  'Dumbbell_Shoulder_Press', 'Barbell_Shoulder_Press', 'Side_Lateral_Raise', 'Front_Dumbbell_Raise',
+  'Arnold_Dumbbell_Press', 'Reverse_Flyes', 'Face_Pull',
+  // arms
+  'Dumbbell_Bicep_Curl', 'Barbell_Curl', 'Hammer_Curls', 'Preacher_Curl', 'Triceps_Pushdown',
+  'Bench_Dips', 'Dumbbell_One-Arm_Triceps_Extension', 'Close-Grip_Barbell_Bench_Press', 'Lying_Triceps_Press',
+  // legs
+  'Barbell_Squat', 'Bodyweight_Squat', 'Goblet_Squat', 'Leg_Press', 'Romanian_Deadlift', 'Dumbbell_Lunges',
+  'Bodyweight_Walking_Lunge', 'Split_Squats', 'Leg_Extensions', 'Lying_Leg_Curls', 'Barbell_Hip_Thrust',
+  'Barbell_Glute_Bridge', 'Standing_Calf_Raises', 'Kettlebell_One-Legged_Deadlift', 'One-Arm_Kettlebell_Swings',
+  // core
+  'Plank', 'Crunches', 'Hanging_Leg_Raise', 'Russian_Twist', 'Mountain_Climbers', 'Ab_Roller', 'Cable_Crunch',
+  // cardio
+  'Running_Treadmill', 'Walking_Treadmill', 'Bicycling_Stationary', 'Rowing_Stationary', 'Rope_Jumping',
+  'Jumping_Jacks', 'Burpees',
+];
+const popularRank = new Map(POPULAR_IDS.map((id, i) => [id, i]));
+export const isPopular = (id: string) => popularRank.has(id);
+
+export type Level = 'any' | Exercise['level'];
+export const LEVEL_FILTERS: { key: Level; label: string }[] = [
+  { key: 'any', label: 'Any level' },
+  { key: 'beginner', label: 'Beginner' },
+  { key: 'intermediate', label: 'Intermediate' },
+  { key: 'expert', label: 'Expert' },
+];
+
+/** The Strength tab's body parts → this library's body filters. */
+export const bodyFilterFor = (strengthPart?: string | null): string => {
+  if (!strengthPart) return 'all';
+  if (strengthPart === 'biceps' || strengthPart === 'triceps') return 'arms';
+  if (strengthPart === 'abs') return 'core';
+  return BODY_FILTERS.some(f => f.key === strengthPart) ? strengthPart : 'all';
+};
+
 const norm = (s: string) => s.toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+export type SearchOptions = {
+  query: string;
+  body: BodyFilter;
+  equip: EquipFilter;
+  level: Level;
+  /** Only the popular set (ignored while there's a search query). */
+  popularOnly: boolean;
+};
+
 /**
- * Filter by body part and equipment, then rank by the search text: name
- * starts with the query > a word in the name does > every word appears
- * somewhere (name, muscles or equipment). An empty query keeps A–Z order.
+ * Filter by body part, equipment and level, then rank by the search text:
+ * name starts with the query > a word in the name does > every word appears
+ * somewhere (name, muscles or equipment). Within a rank, popular moves come
+ * first, so "press" leads with Bench Press rather than an obscure variation.
+ * With no query, popular-only keeps the curated order; otherwise A–Z.
  */
-export function searchExercises(query: string, body: BodyFilter, equip: EquipFilter): Exercise[] {
+export function searchExercises({ query, body, equip, level, popularOnly }: SearchOptions): Exercise[] {
   const q = norm(query);
   const words = q ? q.split(' ') : [];
+  const onlyPopular = popularOnly && !words.length;
   const out: { e: Exercise; rank: number }[] = [];
 
   for (const e of allExercises()) {
+    if (onlyPopular && !popularRank.has(e.id)) continue;
     if (body.muscles && !e.primary.some(m => body.muscles!.includes(m))) continue;
     if (body.category && e.category !== body.category) continue;
     if (equip.values && !equip.values.includes(e.equipment)) continue;
-    if (!words.length) { out.push({ e, rank: 0 }); continue; }
+    if (level !== 'any' && e.level !== level) continue;
+    if (!words.length) { out.push({ e, rank: onlyPopular ? popularRank.get(e.id)! : 0 }); continue; }
 
     const name = norm(e.name);
     const hay = `${name} ${e.primary.join(' ')} ${e.secondary.join(' ')} ${e.equipment}`;
@@ -105,10 +165,37 @@ export function searchExercises(query: string, body: BodyFilter, equip: EquipFil
       : name.includes(q) || name.replace(/ /g, '').includes(q.replace(/ /g, '')) ? 2
       : e.primary.some(m => m.includes(q)) ? 3   // "glutes": main muscle first...
       : 4;                                        // ...then where it's secondary
-    out.push({ e, rank });
+    out.push({ e, rank: rank * 2 + (popularRank.has(e.id) ? 0 : 1) });
   }
   // Array.sort is stable, so equal ranks keep the catalogue's A–Z order.
   return out.sort((a, b) => a.rank - b.rank).map(x => x.e);
+}
+
+/**
+ * Alternatives for an exercise: same main muscle and type, popular and
+ * easier ones first, so "no barbell?" leads somewhere sensible.
+ */
+export function similarExercises(e: Exercise, limit = 4): Exercise[] {
+  const main = e.primary[0];
+  if (!main) return [];
+  const lv = { beginner: 0, intermediate: 1, expert: 2 } as const;
+  // Movement words ("press", "row", "pull up"), not equipment, decide what counts as similar.
+  const GENERIC = new Set(['barbell', 'dumbbell', 'cable', 'machine', 'kettlebell', 'band', 'bands', 'with', 'and', 'the', 'one', 'arm', 'grip', 'medium', 'wide', 'close']);
+  const moveWords = (n: string) => new Set(norm(n).replace(/s\b/g, '').split(' ').filter(w => w.length > 2 && !GENERIC.has(w)));
+  const mine = moveWords(e.name.replace(/pull ?ups?|chin ?ups?/i, 'pullup'));
+  return allExercises()
+    .filter(x => x.id !== e.id && x.category === e.category && x.primary[0] === main && x.images.length > 0)
+    .map(x => {
+      const theirs = moveWords(x.name.replace(/pull ?ups?|chin ?ups?/i, 'pullup'));
+      const shares = [...theirs].some(w => mine.has(w));
+      return {
+        x,
+        score: (shares ? 0 : 6) + (popularRank.has(x.id) ? 0 : 5) + (x.equipment !== e.equipment ? 0 : 2) + lv[x.level],
+      };
+    })
+    .sort((a, b) => a.score - b.score)
+    .slice(0, limit)
+    .map(s => s.x);
 }
 
 // ── Display helpers ─────────────────────────────────────────────────────────
