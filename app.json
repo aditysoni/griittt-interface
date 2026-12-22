@@ -22,7 +22,11 @@
         "backgroundColor": "#F6EFE4"
       },
       "package": "com.grittt.app",
-      "permissions": [],
+      "permissions": [
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_STEPS"
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
@@ -74,7 +78,8 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "minSdkVersion": 26
           }
         }
       ],
@@ -93,7 +98,15 @@
       ],
       "expo-localization",
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Grittt reads your workouts and steps so runs and walks from your watch or other apps count toward your goals automatically.",
+          "NSHealthUpdateUsageDescription": false
+        }
+      ],
+      "react-native-health-connect"
     ],
     "experiments": {
       "typedRoutes": true

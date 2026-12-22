@@ -23,6 +23,7 @@ import { GlyphIcon } from '../../components/art/GlyphIcon';
 import { EmptyArt } from '../../components/art/Spot';
 import { GlyphName } from '../../components/art/glyphs';
 import { effortFor } from '../../lib/effort';
+import { syncHealth } from '../../lib/health';
 
 const RATING_LABELS = ['Rest','Very light','Light','Easy','Moderate','Medium','Good','Strong','Very strong','Excellent','Elite'];
 
@@ -94,11 +95,6 @@ export default function StrengthScreen() {
   const [sportDuration, setSportDuration]   = useState('');
   const [sportIntensity, setSportIntensity] = useState(7);
 
-  // CARDIO flow
-  const [cardioActivity, setCardioActivity] = useState<'Running' | 'Walking'>('Running');
-  const [cardioDistance, setCardioDistance] = useState('');
-  const [cardioDuration, setCardioDuration] = useState('');
-  const [cardioIntensity, setCardioIntensity] = useState(6);
 
   const isToday = selectedDate === today();
 
@@ -130,6 +126,8 @@ export default function StrengthScreen() {
   // Coming back from the workout screen: show the session that was just saved.
   const firstFocus = useRef(true);
   useFocusEffect(useCallback(() => {
+    // Pull in runs/walks from Apple Health / Health Connect (throttled; no-op if not connected).
+    if (token) syncHealth(token).then(r => { if (r?.logged) load(selectedDate); }).catch(() => {});
     if (firstFocus.current) { firstFocus.current = false; return; }
     load(selectedDate);
   }, [token, selectedDate]));
@@ -172,29 +170,6 @@ export default function StrengthScreen() {
         streak: 0,
       });
       setSportName(''); setSportDuration(''); setSportIntensity(7);
-      setTrainingType(null);
-      await load(selectedDate);
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setSubmitting(false); }
-  }
-
-  // ── CARDIO submit ───────────────────────────────────────────────────────────
-  async function saveCardioSession() {
-    if (!token) return;
-    if (!cardioDistance && !cardioDuration) { Alert.alert('Missing', 'Enter distance or duration.'); return; }
-    setSubmitting(true);
-    try {
-      await strength.log(token, {
-        mode: 'detailed',
-        date: selectedDate,
-        category: 'cardio',
-        activity: cardioActivity,
-        durationMins: Number(cardioDuration) || undefined,
-        distanceKm:   Number(cardioDistance) || undefined,
-        intensity:    cardioIntensity,
-        streak: 0,
-      });
-      setCardioDistance(''); setCardioDuration(''); setCardioIntensity(6);
       setTrainingType(null);
       await load(selectedDate);
     } catch (err: any) { Alert.alert('Error', err.message); }
@@ -363,7 +338,7 @@ export default function StrengthScreen() {
                       backgroundColor: theme.isDark ? '#1E1E1E' : '#FFFFFF',
                       borderWidth: active ? 2 : 1,
                     }]}
-                    onPress={() => setTrainingType(active ? null : tt.key)}
+                    onPress={() => (tt.key === 'cardio' ? router.push('/cardio') : setTrainingType(active ? null : tt.key))}
                     activeOpacity={0.7}
                   >
                     <View style={s.trainingIconBubble}>
@@ -466,44 +441,6 @@ export default function StrengthScreen() {
             )}
 
             {/* CARDIO inline form */}
-            {trainingType === 'cardio' && (
-              <View style={[s.inlineForm, { backgroundColor: theme.isDark ? '#1E1E1E' : '#FFFFFF', borderColor: theme.border }]}>
-                <Text style={[s.formLabel, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>ACTIVITY</Text>
-                <View style={s.dualRow}>
-                  {(['Running', 'Walking'] as const).map(a => (
-                    <TouchableOpacity
-                      key={a}
-                      style={[s.dualBtn, {
-                        borderColor: cardioActivity === a ? theme.text : theme.border,
-                        backgroundColor: cardioActivity === a ? theme.text : 'transparent',
-                      }]}
-                      onPress={() => setCardioActivity(a)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[s.dualBtnText, {
-                        color: cardioActivity === a ? theme.bg : theme.textSecondary,
-                        fontFamily: 'Inter_900Black',
-                      }]}>{a.toUpperCase()}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View style={s.numRow}>
-                  <NumField label="DISTANCE" unit="km" value={cardioDistance} onChange={setCardioDistance} theme={theme} />
-                  <NumField label="DURATION" unit="min" value={cardioDuration} onChange={setCardioDuration} theme={theme} />
-                </View>
-                <View style={s.numRow}>
-                  <NumField label="INTENSITY" unit="/10" value={String(cardioIntensity)} onChange={v => setCardioIntensity(Math.min(10, Number(v) || 0))} theme={theme} />
-                </View>
-
-                <TouchableOpacity
-                  style={[s.bigSaveBtn, { backgroundColor: theme.text, opacity: submitting ? 0.4 : 1 }]}
-                  onPress={saveCardioSession} disabled={submitting}
-                >
-                  <Text style={[s.bigSaveText, { color: theme.bg, fontFamily: 'Inter_900Black' }]}>{submitting ? 'SAVING...' : 'LOG SESSION →'}</Text>
-                </TouchableOpacity>
-              </View>
-            )}
           </>
         )}
 
@@ -637,11 +574,23 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
       {!isQuick && log.category === 'cardio' && (
         <View style={sc.body}>
           <Text style={[sc.cardioMeta, { color: theme.text, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-            {log.distanceKm != null ? `${log.distanceKm} km` : ''}{log.distanceKm != null && log.durationMins ? ' · ' : ''}{log.durationMins ? `${log.durationMins} min` : ''}
+            {[
+              log.distanceKm != null ? `${log.distanceKm} km` : '',
+              log.durationMins ? `${log.durationMins} min` : '',
+              // Pace for runs and walks, speed for rides.
+              log.distanceKm && log.durationMins
+                ? (/cycl|bik/i.test(log.activity ?? '')
+                    ? `${(log.distanceKm / (log.durationMins / 60)).toFixed(1)} km/h`
+                    : `${Math.floor((log.durationMins * 60) / log.distanceKm / 60)}:${String(Math.round(((log.durationMins * 60) / log.distanceKm) % 60)).padStart(2, '0')} /km`)
+                : '',
+            ].filter(Boolean).join(' · ')}
           </Text>
-          {log.intensity != null && (
-            <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>INTENSITY {log.intensity}/10</Text>
-          )}
+          <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
+            {[
+              effortFor(log.intensity) ? `${effortFor(log.intensity)!.emoji} ${effortFor(log.intensity)!.label.toUpperCase()}` : '',
+              log.notes === 'Imported from Health' ? '♥ FROM HEALTH' : '',
+            ].filter(Boolean).join('  ·  ')}
+          </Text>
         </View>
       )}
 

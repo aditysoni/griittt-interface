@@ -543,6 +543,7 @@ export const strength = {
     mode: 'simple' | 'detailed';
     date: string;
     streak?: number;
+    activityKind?: 'running' | 'walking' | 'cycling' | 'other';
     // simple
     rating?: number;
     // detailed
@@ -569,6 +570,41 @@ export const strength = {
   /** Last sets + best weight per exercise, across all past gym logs. */
   exerciseStats: (token: string) =>
     request<ExerciseStat[]>('/strength/exercise-stats', {}, token),
+
+  /** This week's totals and all-time bests for running, walking and cycling. */
+  cardioStats: (token: string, weekStart: string) =>
+    request<Record<CardioKind, CardioKindStats>>(`/strength/cardio-stats?weekStart=${weekStart}`, {}, token),
+};
+
+export type CardioKind = 'running' | 'walking' | 'cycling';
+export type CardioKindStats = {
+  week: { km: number; mins: number; count: number };
+  bests: { longestKm: number; longestMins: number; fastestPace: number | null }; // pace: s/km
+};
+
+// Apple Health / Health Connect sync (see lib/health). The server turns
+// imported runs, walks and rides into cardio sessions.
+export type HealthWorkoutType = 'running' | 'walking' | 'cycling' | 'hiking' | 'swimming' | 'yoga'
+  | 'functionalStrengthTraining' | 'traditionalStrengthTraining' | 'coreTraining' | 'other';
+export type HealthWorkoutIn = {
+  externalId: string;
+  workoutType: HealthWorkoutType;
+  startTime: string;
+  endTime: string;
+  durationSeconds: number;
+  distanceMeters?: number;
+  calories?: number;
+  localDate: string;
+};
+export const health = {
+  syncWorkouts: (token: string, workouts: HealthWorkoutIn[], todayLocal: string) =>
+    request<{ ok: boolean; synced: number; logged?: number }>('/health/workouts/sync', {
+      method: 'POST', body: JSON.stringify({ workouts, today: todayLocal }),
+    }, token),
+  syncMetrics: (token: string, metrics: Array<{ date: string; metricType: 'steps' | 'distanceWalkingRunning'; value: number; unit: string }>) =>
+    request<{ ok: boolean; synced: number }>('/health/metrics/sync', {
+      method: 'POST', body: JSON.stringify({ metrics }),
+    }, token),
 };
 
 export type FoodLog = {
