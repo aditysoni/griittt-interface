@@ -9,7 +9,9 @@ import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
-import { fuel, ai, FoodLog, FoodItem, MealTime, MacroTargets, today, shiftDate } from '../../lib/api';
+import { fuel, ai, FoodLog, FoodItem, MealTime, MacroTargets, FuelDayScore, RecentFood, today, shiftDate } from '../../lib/api';
+import { OneTapLog, UndoBar, MEAL_NAMES, mealForNow } from '../../components/fuel/OneTapLog';
+import * as Haptics from 'expo-haptics';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
 import { DaySelector } from '../../components/DaySelector';
@@ -62,13 +64,22 @@ export default function FuelScreen() {
   // Detailed mode state (food items)
   const [foodItems, setFoodItems]       = useState<FoodItem[]>([]);
   const [itemName, setItemName]         = useState('');
-  const [itemMealTime, setItemMealTime] = useState<MealTime>('morning');
+  const [itemMealTime, setItemMealTime] = useState<MealTime>(() => mealForNow());
   const [itemCalories, setItemCalories] = useState('');
   const [itemProtein, setItemProtein]   = useState('');
   const [itemFat, setItemFat]           = useState('');
   const [itemCarbs, setItemCarbs]       = useState('');
   const [addingItem, setAddingItem]     = useState(false);
   const [scanning, setScanning]         = useState(false);
+
+  // One-tap logging: foods you eat often, yesterday's meals, and an Undo bar.
+  const [dayScore, setDayScore]         = useState<FuelDayScore | null>(null);
+  const [recent, setRecent]             = useState<RecentFood[]>([]);
+  const [yesterdayItems, setYesterdayItems] = useState<FoodItem[]>([]);
+  const [oneTapBusy, setOneTapBusy]     = useState<string | null>(null);
+  const [undo, setUndo]                 = useState<{ ids: string[]; text: string } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
 
   const isToday = selectedDate === today();
 
@@ -80,18 +91,27 @@ export default function FuelScreen() {
     );
   }, [stuckToMeal, foodQuality, hadJunk]);
 
-  const todayScore = logs.length > 0
-    ? Math.max(...logs.map(l => l.score ?? 0))
-    : (isToday ? liveScore : 0);
+  // One score for the day from the server: the better of the quick check-in and
+  // the food logged. Before anything is logged today, preview the check-in.
+  const hasDayScore = dayScore != null && (dayScore.checkinScore != null || dayScore.trackedScore != null);
+  const todayScore = hasDayScore
+    ? Math.round(dayScore!.score)
+    : logs.length > 0
+      ? Math.max(...logs.map(l => l.score ?? 0))
+      : (isToday ? liveScore : 0);
 
   async function load(date: string) {
     if (!token) return;
     const from = shiftDate(today(), -13);
+    const loadingToday = date === today();
     const results = await Promise.allSettled([
       fuel.identity(token),
       fuel.logs(token, date),
       fuel.items(token, date),
       fuel.history(token, from, date),
+      fuel.day(token, date),
+      loadingToday ? fuel.recent(token) : Promise.resolve([]),
+      loadingToday ? fuel.items(token, shiftDate(date, -1)) : Promise.resolve([]),
     ]);
     // Items + logs are the core of this screen — if both fail it's a load error.
     if (results[1].status === 'rejected' && results[2].status === 'rejected') {
@@ -105,10 +125,57 @@ export default function FuelScreen() {
     setLogs(val(1, [] as any));
     setFoodItems(val(2, [] as any));
     setHistory(val(3, [] as any));
+    setDayScore(val(4, null as any));
+    setRecent(val(5, [] as any));
+    setYesterdayItems(val(6, [] as any));
+  }
+
+  function showUndo(ids: string[], text: string) {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo({ ids, text });
+    undoTimer.current = setTimeout(() => setUndo(null), 5000);
+  }
+
+  async function eatAgain(food: RecentFood) {
+    if (!token || oneTapBusy) return;
+    setOneTapBusy(food.id);
+    try {
+      const added = await fuel.eatAgain(token, food.id, { date: selectedDate, mealTime: itemMealTime });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showUndo([added.id], `${food.name} added to ${MEAL_NAMES[itemMealTime]}`);
+      await load(selectedDate);
+    } catch (err: any) { Alert.alert('Error', err.message); }
+    finally { setOneTapBusy(null); }
+  }
+
+  async function copyFromYesterday(meal?: MealTime) {
+    if (!token || oneTapBusy) return;
+    setOneTapBusy('copy');
+    try {
+      const r = await fuel.copyItems(token, { fromDate: shiftDate(selectedDate, -1), toDate: selectedDate, mealTime: meal });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      const n = r.items.length;
+      showUndo(r.items.map(i => i.id), meal
+        ? `Yesterday's ${MEAL_NAMES[meal]} added (${n} ${n === 1 ? 'food' : 'foods'})`
+        : `Yesterday copied (${n} ${n === 1 ? 'food' : 'foods'})`);
+      await load(selectedDate);
+    } catch (err: any) { Alert.alert('Error', err.message); }
+    finally { setOneTapBusy(null); }
+  }
+
+  async function undoLast() {
+    if (!token || !undo) return;
+    const ids = undo.ids;
+    setUndo(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    try {
+      for (const id of ids) await fuel.deleteItem(token, id);
+    } catch (err: any) { Alert.alert('Error', err.message); }
+    await load(selectedDate);
   }
 
   function resetDetailedForm() {
-    setItemName(''); setItemMealTime('morning');
+    setItemName(''); setItemMealTime(mealForNow());
     setItemCalories(''); setItemProtein(''); setItemFat(''); setItemCarbs('');
   }
 
@@ -161,8 +228,9 @@ export default function FuelScreen() {
   async function deleteItem(id: string) {
     if (!token) return;
     try {
-      await fuel.deleteItem(token, id);
+      const r = await fuel.deleteItem(token, id);
       setFoodItems(prev => prev.filter(i => i.id !== id));
+      if (r?.day) setDayScore(r.day);
     } catch (err: any) { Alert.alert('Error', err.message); }
   }
 
@@ -216,6 +284,15 @@ export default function FuelScreen() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.text} />}>
         <FuelScoreCard score={todayScore} history={history} selectedDate={selectedDate} theme={theme} />
+        {hasDayScore && (
+          <Text style={[s.scoreSource, { color: theme.textSecondary, fontFamily: 'Inter_500Medium' }]}>
+            {dayScore!.checkinScore != null && dayScore!.trackedScore != null
+              ? `Check-in ${dayScore!.checkinScore} · food log ${dayScore!.trackedScore} — the better one counts`
+              : dayScore!.trackedScore != null
+                ? 'From the food you logged: calories, protein and meals covered'
+                : 'From your quick check-in. Log food too, and the better score counts'}
+          </Text>
+        )}
 
         {loadError && (
           <ErrorState
@@ -254,7 +331,7 @@ export default function FuelScreen() {
             onQuickLog={isToday ? async (macros) => {
               if (!token) return;
               try {
-                await fuel.addItem(token, { date: selectedDate, name: 'Quick entry', mealTime: 'lunch', ...macros });
+                await fuel.addItem(token, { date: selectedDate, name: 'Quick entry', mealTime: mealForNow(), ...macros });
                 await load(selectedDate);
               } catch (err: any) { Alert.alert('Error', err.message); }
             } : undefined}
@@ -359,6 +436,46 @@ export default function FuelScreen() {
         {/* ── DETAILED: food item entry form ── */}
         {mode === 'detailed' && isToday && (
           <View style={s.detailedWrap}>
+            {/* Meal time chips */}
+            <Text style={[s.detailFieldLabel, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>LOGGING TO</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.mealTimeRow}>
+              {(['morning','brunch','lunch','evening','dinner','snacks'] as MealTime[]).map(mt => (
+                <TouchableOpacity
+                  key={mt}
+                  style={[s.mealChip, {
+                    backgroundColor: itemMealTime === mt ? theme.text : (theme.isDark ? '#1E1E1E' : '#FFFFFF'),
+                    borderColor: itemMealTime === mt ? theme.text : theme.border,
+                  }]}
+                  onPress={() => setItemMealTime(mt)}
+                  activeOpacity={0.7}
+                >
+                  {/* Selected chip inverts to theme.text, so the ink flips to stay visible. */}
+                  <GlyphIcon
+                    name={MEAL_TIME_GLYPHS[mt] ?? 'plate'}
+                    color={MEAL_ACCENT}
+                    size={15}
+                    inkColor={itemMealTime === mt ? theme.bg : theme.textSecondary}
+                  />
+                  <Text style={[s.mealChipLabel, {
+                    color: itemMealTime === mt ? theme.bg : theme.textSecondary,
+                    fontFamily: 'Inter_700Bold',
+                  }]}>{mt.toUpperCase()}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <OneTapLog
+              theme={theme}
+              mealTime={itemMealTime}
+              recent={recent}
+              todayItems={foodItems}
+              yesterdayItems={yesterdayItems}
+              busy={oneTapBusy}
+              onEatAgain={eatAgain}
+              onCopy={copyFromYesterday}
+            />
+            {undo && <UndoBar theme={theme} text={undo.text} onUndo={undoLast} />}
+
             {/* Snap row */}
             <View style={s.snapRow}>
               <TouchableOpacity
@@ -403,34 +520,6 @@ export default function FuelScreen() {
                 autoCapitalize="words"
               />
             </View>
-
-            {/* Meal time chips */}
-            <Text style={[s.detailFieldLabel, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>WHEN</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.mealTimeRow}>
-              {(['morning','brunch','lunch','evening','dinner','snacks'] as MealTime[]).map(mt => (
-                <TouchableOpacity
-                  key={mt}
-                  style={[s.mealChip, {
-                    backgroundColor: itemMealTime === mt ? theme.text : (theme.isDark ? '#1E1E1E' : '#FFFFFF'),
-                    borderColor: itemMealTime === mt ? theme.text : theme.border,
-                  }]}
-                  onPress={() => setItemMealTime(mt)}
-                  activeOpacity={0.7}
-                >
-                  {/* Selected chip inverts to theme.text, so the ink flips to stay visible. */}
-                  <GlyphIcon
-                    name={MEAL_TIME_GLYPHS[mt] ?? 'plate'}
-                    color={MEAL_ACCENT}
-                    size={15}
-                    inkColor={itemMealTime === mt ? theme.bg : theme.textSecondary}
-                  />
-                  <Text style={[s.mealChipLabel, {
-                    color: itemMealTime === mt ? theme.bg : theme.textSecondary,
-                    fontFamily: 'Inter_700Bold',
-                  }]}>{mt.toUpperCase()}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
 
             <TouchableOpacity
               style={[s.submitBtn, { backgroundColor: theme.tabActiveBg, opacity: (!itemName.trim() || addingItem) ? 0.4 : 1 }]}
@@ -1289,6 +1378,7 @@ const s = StyleSheet.create({
   logFuelArrow:   { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   // detailed form
   detailedWrap:     { paddingBottom: 8 },
+  scoreSource:      { fontSize: 11, textAlign: 'center', marginTop: -6, marginBottom: 12, marginHorizontal: 24 },
   snapRow:          { flexDirection: 'row', marginHorizontal: 16, marginTop: 16, gap: 10 },
   snapBtn:          { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 14, backgroundColor: 'transparent' },
   snapBtnText:      { fontSize: 11, letterSpacing: 2 },

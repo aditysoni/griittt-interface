@@ -633,6 +633,19 @@ export type FuelLogResult = {
   levelChanged?: boolean;
 };
 
+/** The day's one Fuel score: the better of the quick check-in and logged food. */
+export type FuelDayScore = {
+  score: number;
+  checkinScore: number | null;
+  trackedScore: number | null;
+  xpEarned: number;
+  levelName: string;
+  levelChanged: boolean;
+};
+
+/** A food you've eaten recently, for one-tap "eat again". */
+export type RecentFood = FoodItem & { times: number; usualMeal: MealTime };
+
 export type MealTime = 'morning' | 'brunch' | 'lunch' | 'evening' | 'dinner' | 'snacks';
 
 export type FoodItem = {
@@ -686,10 +699,24 @@ export const fuel = {
     request<FoodItem[]>(`/fuel/items?date=${date}`, {}, token),
 
   addItem: (token: string, data: { date: string; name: string; mealTime: MealTime; calories?: number; protein?: number; fat?: number; carbs?: number }) =>
-    request<FoodItem>('/fuel/items', { method: 'POST', body: JSON.stringify(data) }, token),
+    request<FoodItem & { day?: FuelDayScore | null }>('/fuel/items', { method: 'POST', body: JSON.stringify(data) }, token),
 
   deleteItem: (token: string, id: string) =>
-    request<null>(`/fuel/items/${id}`, { method: 'DELETE' }, token),
+    request<{ ok: true; day?: FuelDayScore | null } | null>(`/fuel/items/${id}`, { method: 'DELETE' }, token),
+
+  day: (token: string, date: string) =>
+    request<FuelDayScore>(`/fuel/day?date=${date}`, {}, token),
+
+  recent: (token: string) =>
+    request<RecentFood[]>('/fuel/items/recent', {}, token),
+
+  /** Log the same food and portion as an earlier entry. */
+  eatAgain: (token: string, id: string, data: { date: string; mealTime?: MealTime }) =>
+    request<FoodItem & { day?: FuelDayScore | null }>(`/fuel/items/${id}/again`, { method: 'POST', body: JSON.stringify(data) }, token),
+
+  /** Copy one meal (or the whole day when mealTime is left out) to another date. */
+  copyItems: (token: string, data: { fromDate: string; toDate: string; mealTime?: MealTime }) =>
+    request<{ items: FoodItem[]; day: FuelDayScore | null }>('/fuel/items/copy', { method: 'POST', body: JSON.stringify(data) }, token),
 
   editItem: (token: string, id: string, data: Partial<{
     name: string; mealTime: MealTime;
