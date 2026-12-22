@@ -42,6 +42,8 @@ export default function ExerciseLibrary() {
           <View style={{ width: 24 }} />
         </View>
 
+        {/* Header never shrinks: without this the list squeezes the chip rows on iOS. */}
+        <View style={st.header}>
         <View style={st.searchWrap}>
           <View style={st.search}>
             <Ionicons name="search" size={18} color={theme.textTertiary} />
@@ -80,8 +82,10 @@ export default function ExerciseLibrary() {
           st={st}
           small
         />
+        </View>
 
         <FlatList
+          style={{ flex: 1 }}
           data={results}
           keyExtractor={e => e.id}
           renderItem={({ item }) => (
@@ -115,11 +119,11 @@ function Chips({ options, value, onChange, theme, st, small }: {
   small?: boolean;
 }) {
   return (
+    <View style={small ? st.chipRowSmall : st.chipRow}>
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={st.chips}
-      style={{ flexGrow: 0 }}
       keyboardShouldPersistTaps="handled"
     >
       {options.map(o => {
@@ -133,13 +137,14 @@ function Chips({ options, value, onChange, theme, st, small }: {
               : { borderColor: theme.border }]}
             accessibilityState={{ selected: on }}
           >
-            <Text style={[st.chipText, small && st.chipTextSmall, { color: on ? theme.bg : theme.textSecondary }]}>
+            <Text numberOfLines={1} style={[st.chipText, small && st.chipTextSmall, { color: on ? theme.bg : theme.textSecondary }]}>
               {o.label}
             </Text>
           </TouchableOpacity>
         );
       })}
     </ScrollView>
+    </View>
   );
 }
 
@@ -180,13 +185,20 @@ const makeStyles = (t: AppTheme) => StyleSheet.create({
     backgroundColor: t.overlayMid, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden',
   },
 
-  chips: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
-  chip: { paddingHorizontal: 14, height: 34, borderRadius: 17, borderWidth: 1, justifyContent: 'center' },
-  chipSmall: { height: 28, paddingHorizontal: 11, borderRadius: 14 },
-  chipText: { fontSize: 13, fontFamily: 'Inter_700Bold' },
-  chipTextSmall: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
+  header: { flexShrink: 0, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border },
+  // Fixed-height rows: chips can't be stretched or squashed by the list below.
+  chipRow: { height: 46, marginTop: 6 },
+  chipRowSmall: { height: 38 },
+  chips: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  chip: {
+    flexShrink: 0, height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  chipSmall: { height: 28, paddingHorizontal: 12, borderRadius: 14 },
+  chipText: { fontSize: 13, lineHeight: 16, fontFamily: 'Inter_700Bold', includeFontPadding: false },
+  chipTextSmall: { fontSize: 12, lineHeight: 15, fontFamily: 'Inter_600SemiBold' },
 
-  list: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 40 },
+  list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40 },
   row: { height: ROW_H, flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: {
     width: 56, height: 56, borderRadius: 12, overflow: 'hidden', backgroundColor: t.card,
