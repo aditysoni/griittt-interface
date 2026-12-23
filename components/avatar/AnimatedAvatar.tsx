@@ -34,10 +34,14 @@ export const moveFor = (id: string, play: number) => MOVES[(play - 1 + offsetFor
 const INK = '#1E1A1A';
 const LIPS = '#5A2323';
 
-export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
+export function AnimatedAvatar({ preset, size, animated = true, play = 0, move: forcedMove, bare = false }: {
   preset: AvatarPreset; size: number; animated?: boolean;
   /** Bump to play a short move (wave, jump, flip, spin). 0 = none. */
   play?: number;
+  /** Play this move instead of cycling through them. */
+  move?: Move;
+  /** No circle behind and no clipping: the character on its own, e.g. over the screen. */
+  bare?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const live = animated && !reduceMotion;
@@ -54,7 +58,7 @@ export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
 
   useEffect(() => {
     if (!play || reduceMotion) return;
-    const move = moveFor(preset.id, play);
+    const move = forcedMove ?? moveFor(preset.id, play);
     const out = Easing.out(Easing.quad), inn = Easing.in(Easing.quad);
     if (move === 'jump') {
       squash.value = withSequence(withTiming(0.9, { duration: 90 }), withTiming(1.05, { duration: 140 }), withDelay(300, withTiming(0.92, { duration: 70 })), withTiming(1, { duration: 140 }));
@@ -70,7 +74,7 @@ export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
       handRot.value = withSequence(withDelay(180, withTiming(-22, { duration: 140 })),
         withTiming(22, { duration: 170 }), withTiming(-22, { duration: 170 }), withTiming(22, { duration: 170 }), withTiming(0, { duration: 150 }));
     }
-  }, [play]);
+  }, [play, forcedMove]);
 
   useEffect(() => {
     if (!live) { bob.value = 0; blink.value = 1; return; }
@@ -92,6 +96,8 @@ export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
     ],
   }));
   const handStyle = useAnimatedStyle(() => ({
+    // Fades as it drops, so it never shows below the character when nothing clips it.
+    opacity: 1 - handY.value,
     transform: [{ translateY: size * 0.6 * handY.value }, { rotate: `${handRot.value}deg` }],
   }));
   const eyes = useAnimatedProps(() => ({ ry: 3.3 * blink.value }));
@@ -106,7 +112,7 @@ export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
   const topDark = shade(p.topColor, -0.22);
 
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: p.bg }}>
+    <View style={bare ? { width: size, height: size } : { width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: p.bg }}>
       <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
         <Svg width={size} height={size} viewBox="0 0 100 100">
           <Defs>
@@ -130,7 +136,9 @@ export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
           {/* ── Body ── */}
           <Rect x={43} y={58} width={14} height={20} fill={p.skin} />
           <Path d="M43 63 Q50 69 57 63 L57 58 L43 58 Z" fill={skinShadow} />
-          <Path d="M11 100 C12 84 28 76 43 75 L57 75 C72 76 88 84 89 100 Z" fill={p.topColor} />
+          <Path d={bare
+            ? 'M14 94 C14 83 28 76 43 75 L57 75 C72 76 86 83 86 94 Q86 100 80 100 L20 100 Q14 100 14 94 Z'
+            : 'M11 100 C12 84 28 76 43 75 L57 75 C72 76 88 84 89 100 Z'} fill={p.topColor} />
           {p.top === 'tee' && <>
             <Path d="M42 75 Q50 83 58 75 Z" fill={p.skin} />
             <Path d="M42 75 Q50 83 58 75" stroke={topDark} strokeWidth={2.4} fill="none" strokeLinecap="round" />

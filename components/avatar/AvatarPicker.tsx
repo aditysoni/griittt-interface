@@ -1,7 +1,7 @@
 // "Profile picture" sheet: take or choose a photo, or pick an animated character.
 // The choice is previewed big at the top and only saved on Save.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -14,7 +14,8 @@ import { track } from '../../lib/analytics';
 import { useTheme } from '../ThemeContext';
 import { Avatar } from './Avatar';
 import { AnimatedAvatar } from './AnimatedAvatar';
-import { AVATAR_PRESETS } from './presets';
+import { AVATAR_PRESETS, presetById, type AvatarPreset } from './presets';
+import { AvatarCelebration } from './AvatarCelebration';
 
 type Choice =
   | { kind: 'preset'; id: string }
@@ -37,6 +38,19 @@ async function shrink(uri: string): Promise<string> {
 export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { theme } = useTheme();
   const { token, user, refreshUser } = useAuth();
+  // A newly saved character takes a bow once the sheet has gone.
+  const [celebrate, setCelebrate] = useState<AvatarPreset | null>(null);
+  const pendingCelebrate = useRef<AvatarPreset | null>(null);
+  const showCelebration = () => {
+    if (pendingCelebrate.current) { setCelebrate(pendingCelebrate.current); pendingCelebrate.current = null; }
+  };
+  useEffect(() => {
+    // iOS waits for the sheet's onDismiss; Android has none, so wait out the slide.
+    if (!visible && pendingCelebrate.current && Platform.OS !== 'ios') {
+      const t = setTimeout(showCelebration, 280);
+      return () => clearTimeout(t);
+    }
+  }, [visible]);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [busy, setBusy] = useState<'photo' | 'save' | null>(null);
   // Taps per character: each tap plays that character's next move.
@@ -77,6 +91,7 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
             : { remove: true });
       track('avatar_changed', { kind: choice.kind, ...(choice.kind === 'preset' ? { preset: choice.id } : {}) });
       await refreshUser();
+      if (choice.kind === 'preset') pendingCelebrate.current = presetById(choice.id);
       onClose();
     } catch (err: any) {
       Alert.alert('Profile picture', err?.message ?? 'Could not save. Try again.');
@@ -89,7 +104,9 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
   const hasPicture = choice ? choice.kind !== 'none' : !!current;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined} onRequestClose={onClose}>
+    <>
+    <Modal visible={visible} animationType="slide" presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined} onRequestClose={onClose}
+      onDismiss={showCelebration}>
       <SafeAreaView style={[st.safe, { backgroundColor: theme.bg }]} edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}>
         <View style={[st.header, { borderBottomColor: theme.border }]}>
           <TouchableOpacity onPress={onClose} hitSlop={10}><Text style={[st.headerBtn, { color: theme.textSecondary }]}>Cancel</Text></TouchableOpacity>
@@ -148,6 +165,8 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
         </ScrollView>
       </SafeAreaView>
     </Modal>
+    <AvatarCelebration preset={celebrate} onDone={() => setCelebrate(null)} />
+    </>
   );
 }
 
