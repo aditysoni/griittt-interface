@@ -2,22 +2,18 @@
   "expo": {
     "name": "Grittt",
     "slug": "grittt-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "grittt",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0E0C09"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.grittt.app",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow Grittt to access your photos to track your food.",
-        "NSCameraUsageDescription": "Allow Grittt to use your camera to snap and track food."
+        "NSCameraUsageDescription": "Allow Grittt to use your camera to snap and track food.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -26,9 +22,30 @@
         "backgroundColor": "#F6EFE4"
       },
       "package": "com.grittt.app",
-      "permissions": [],
+      "permissions": [
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_STEPS"
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "grittt.online",
+              "pathPrefix": "/c/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
@@ -38,6 +55,15 @@
     "plugins": [
       "expo-router",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 122,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Allow Grittt to access your photos to track your food.",
@@ -46,7 +72,41 @@
       ],
       "expo-web-browser",
       "expo-font",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C6F432"
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/"
+        }
+      ],
+      "expo-localization",
+      "expo-sharing",
+      "expo-status-bar",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Grittt reads your workouts and steps so runs and walks from your watch or other apps count toward your goals automatically.",
+          "NSHealthUpdateUsageDescription": false
+        }
+      ],
+      "react-native-health-connect"
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,4 +1,12 @@
-const BASE_URL = `${process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001'}/api`;
+const API_ORIGIN = process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001';
+const BASE_URL = `${API_ORIGIN}/api`;
+
+/** A server path ("/api/avatars/…") as a full URL; full URLs pass through. */
+export function absoluteUrl(pathOrUrl: string): string {
+  return pathOrUrl.startsWith('/') ? `${API_ORIGIN}${pathOrUrl}` : pathOrUrl;
+}
+/** For things that fetch from the API outside `request` — e.g. an audio player streaming a URL. */
+export const API_BASE = BASE_URL;
 
 export type MacroTargets = { calories: number; protein: number; fat: number; carbs: number };
 
@@ -90,6 +98,8 @@ export type Task = {
   why_started: string | null;
   track_count: boolean;
   count_unit: string | null;
+  /** Set when the habit belongs to a Plan (it then has its own section on home). */
+  plan_id?: string | null;
   created_at: string;
 };
 
@@ -158,8 +168,13 @@ async function request<T>(
       // Keep body small to avoid leaking large payloads
       // eslint-disable-next-line no-console
       console.debug('[api] request', options.method || 'GET', url, {
-        headers,
-        body: options.body ? (typeof options.body === 'string' ? options.body : '[body]') : undefined,
+        // Never print the token — dev logs get copied into chats and bug reports.
+        headers: { ...headers, ...(headers.Authorization ? { Authorization: 'Bearer …' } : {}) },
+        body: options.body
+          ? (typeof options.body === 'string'
+              ? options.body.replace(/("(?:password|newPassword|currentPassword)"\s*:\s*)"(?:[^"\\]|\\.)*"/g, '$1"…"')
+              : '[body]')
+          : undefined,
       });
     }
   } catch (e) {
@@ -234,6 +249,14 @@ export const auth = {
 export const users = {
   me: (token: string) =>
     request<User>('/users/me', {}, token),
+
+  /** Profile picture: a built-in avatar id, a photo (base64 JPEG/PNG), or none. Returns the updated user. */
+  setAvatar: (token: string, body: { preset: string } | { photoBase64: string } | { remove: true }) =>
+    request<User>('/users/me/avatar', { method: 'PUT', body: JSON.stringify(body) }, token),
+
+  /** Permanently deletes the account and everything in it (server cascades). */
+  deleteMe: (token: string) =>
+    request<{ ok: true }>('/users/me', { method: 'DELETE' }, token),
 
   patch: (token: string, data: Partial<{
     name: string;
@@ -448,7 +471,19 @@ export type SetEntry = {
 
 export type ExerciseEntry = {
   name: string;
+  /** Library id (lib/exercises) when picked from the library; absent for typed-in names. */
+  exerciseId?: string;
   sets: SetEntry[];
+};
+
+/** Per-exercise history: what you did last time and your heaviest set. */
+export type ExerciseStat = {
+  key: string;          // exerciseId, or the lower-cased name for typed-in exercises
+  name: string;
+  lastDate: string;     // YYYY-MM-DD
+  lastSets: SetEntry[];
+  bestWeight: number;   // kg; 0 = only bodyweight so far
+  bestReps: number;     // most reps done at bestWeight
 };
 
 export type TrainingType = 'gym' | 'sports' | 'cardio';
@@ -518,6 +553,7 @@ export const strength = {
     mode: 'simple' | 'detailed';
     date: string;
     streak?: number;
+    activityKind?: 'running' | 'walking' | 'cycling' | 'other';
     // simple
     rating?: number;
     // detailed
@@ -540,6 +576,45 @@ export const strength = {
 
   history: (token: string, from: string, to: string) =>
     request<Array<{ date: string; score: number }>>(`/strength/history?from=${from}&to=${to}`, {}, token),
+
+  /** Last sets + best weight per exercise, across all past gym logs. */
+  exerciseStats: (token: string) =>
+    request<ExerciseStat[]>('/strength/exercise-stats', {}, token),
+
+  /** This week's totals and all-time bests for running, walking and cycling. */
+  cardioStats: (token: string, weekStart: string) =>
+    request<Record<CardioKind, CardioKindStats>>(`/strength/cardio-stats?weekStart=${weekStart}`, {}, token),
+};
+
+export type CardioKind = 'running' | 'walking' | 'cycling';
+export type CardioKindStats = {
+  week: { km: number; mins: number; count: number };
+  bests: { longestKm: number; longestMins: number; fastestPace: number | null }; // pace: s/km
+};
+
+// Apple Health / Health Connect sync (see lib/health). The server turns
+// imported runs, walks and rides into cardio sessions.
+export type HealthWorkoutType = 'running' | 'walking' | 'cycling' | 'hiking' | 'swimming' | 'yoga'
+  | 'functionalStrengthTraining' | 'traditionalStrengthTraining' | 'coreTraining' | 'other';
+export type HealthWorkoutIn = {
+  externalId: string;
+  workoutType: HealthWorkoutType;
+  startTime: string;
+  endTime: string;
+  durationSeconds: number;
+  distanceMeters?: number;
+  calories?: number;
+  localDate: string;
+};
+export const health = {
+  syncWorkouts: (token: string, workouts: HealthWorkoutIn[], todayLocal: string) =>
+    request<{ ok: boolean; synced: number; logged?: number }>('/health/workouts/sync', {
+      method: 'POST', body: JSON.stringify({ workouts, today: todayLocal }),
+    }, token),
+  syncMetrics: (token: string, metrics: Array<{ date: string; metricType: 'steps' | 'distanceWalkingRunning'; value: number; unit: string }>) =>
+    request<{ ok: boolean; synced: number }>('/health/metrics/sync', {
+      method: 'POST', body: JSON.stringify({ metrics }),
+    }, token),
 };
 
 export type FoodLog = {
@@ -567,6 +642,19 @@ export type FuelLogResult = {
   levelName?: string;
   levelChanged?: boolean;
 };
+
+/** The day's one Fuel score: the better of the quick check-in and logged food. */
+export type FuelDayScore = {
+  score: number;
+  checkinScore: number | null;
+  trackedScore: number | null;
+  xpEarned: number;
+  levelName: string;
+  levelChanged: boolean;
+};
+
+/** A food you've eaten recently, for one-tap "eat again". */
+export type RecentFood = FoodItem & { times: number; usualMeal: MealTime };
 
 export type MealTime = 'morning' | 'brunch' | 'lunch' | 'evening' | 'dinner' | 'snacks';
 
@@ -621,10 +709,24 @@ export const fuel = {
     request<FoodItem[]>(`/fuel/items?date=${date}`, {}, token),
 
   addItem: (token: string, data: { date: string; name: string; mealTime: MealTime; calories?: number; protein?: number; fat?: number; carbs?: number }) =>
-    request<FoodItem>('/fuel/items', { method: 'POST', body: JSON.stringify(data) }, token),
+    request<FoodItem & { day?: FuelDayScore | null }>('/fuel/items', { method: 'POST', body: JSON.stringify(data) }, token),
 
   deleteItem: (token: string, id: string) =>
-    request<null>(`/fuel/items/${id}`, { method: 'DELETE' }, token),
+    request<{ ok: true; day?: FuelDayScore | null } | null>(`/fuel/items/${id}`, { method: 'DELETE' }, token),
+
+  day: (token: string, date: string) =>
+    request<FuelDayScore>(`/fuel/day?date=${date}`, {}, token),
+
+  recent: (token: string) =>
+    request<RecentFood[]>('/fuel/items/recent', {}, token),
+
+  /** Log the same food and portion as an earlier entry. */
+  eatAgain: (token: string, id: string, data: { date: string; mealTime?: MealTime }) =>
+    request<FoodItem & { day?: FuelDayScore | null }>(`/fuel/items/${id}/again`, { method: 'POST', body: JSON.stringify(data) }, token),
+
+  /** Copy one meal (or the whole day when mealTime is left out) to another date. */
+  copyItems: (token: string, data: { fromDate: string; toDate: string; mealTime?: MealTime }) =>
+    request<{ items: FoodItem[]; day: FuelDayScore | null }>('/fuel/items/copy', { method: 'POST', body: JSON.stringify(data) }, token),
 
   editItem: (token: string, id: string, data: Partial<{
     name: string; mealTime: MealTime;
@@ -635,12 +737,104 @@ export const fuel = {
 };
 
 // AI
+// Voice input — mirrors server-griittt src/services/voiceParse.ts
+export type VoiceLog = {
+  taskId: string;
+  name: string;
+  kind: 'build' | 'control';
+  /** done = BUILD completed. resisted / slipped = CONTROL avoided / given in to. */
+  outcome: 'done' | 'resisted' | 'slipped';
+  count: number | null;
+  trackCount: boolean;
+  countUnit: string | null;
+  quote: string;
+  confidence: number;
+};
+
+export type VoiceCreate = {
+  name: string;
+  kind: 'build' | 'control';
+  score: number;
+  /** 0=Mon … 6=Sun */
+  days: number[];
+  trackCount: boolean;
+  countUnit: string | null;
+  targetCount: number | null;
+  whyStarted: string | null;
+  tinyVersion: string | null;
+  matchedPreset: string | null;
+  confidence: number;
+};
+
+export type VoiceResult = { logs: VoiceLog[]; creates: VoiceCreate[]; unparsed: string[] };
+
+// Voice check-in — mirrors server-griittt src/services/voiceAgent.ts
+export type VoiceChatMsg = { role: 'assistant' | 'user'; text: string };
+/** Food heard in a voice check-in — mirrors VoiceFood in server voiceAgent.ts. Estimates, not measurements. */
+export type VoiceFood = {
+  name: string; portion: string; mealTime: MealTime | null;
+  calories: number | null; protein: number | null; carbs: number | null; fat: number | null;
+};
+/** A workout heard in a voice check-in — mirrors VoiceWorkout in server voiceAgent.ts. */
+export type VoiceWorkout = {
+  category: 'strength' | 'cardio' | 'games';
+  activity: string;
+  activityKind: 'running' | 'walking' | 'cycling' | 'other' | null;
+  bodyPart: BodyPart | null;
+  durationMins: number | null;
+  distanceKm: number | null;
+  effort: 'easy' | 'good' | 'hard' | 'max' | null;
+  exercises: { name: string; sets: { reps: number; weight: number | null }[] }[];
+};
+
+export type VoiceTurnResult = VoiceResult & {
+  /** Absent from servers that predate food and exercise. */
+  foods?: VoiceFood[];
+  workouts?: VoiceWorkout[];
+  /** What to say out loud next. */
+  say: string;
+  /** Conversation over → show the review screen. */
+  done: boolean;
+  /** Task ids this turn covered (logged, or answered-but-unloggable). Send back as collected.taskIds. */
+  covered: string[];
+  /** Natural-voice audio for `say`, when requested and available. Path under API_BASE. */
+  audioUrl?: string;
+  /** Natural-voice audio for `say` as a base64 MP3 (audio: 'inline'). */
+  audio?: string;
+  /**
+   * audio: 'segments' — `say` as ordered pieces (the reaction, then the next line),
+   * each a clip path under API_BASE. Play in order; the reaction's audio is already
+   * generating before this response arrives.
+   */
+  audioSegments?: Array<{ text: string; url: string }>;
+};
+
 export const ai = {
   foodCoach: (token: string, data: { dailyLogs: Array<{ date: string; calories: number; protein: number; carbs: number; fats: number }>; calorieGoal: number; proteinGoal: number }) =>
     request<{ tips: string[] }>('/ai/food-coach', { method: 'POST', body: JSON.stringify(data) }, token),
 
   workout: (token: string, data: { levelName: string; levelIndex: number; totalXP: number; workoutDaysPerWeek: number; recentSessions: Array<{ date: string; completedWeight: number; totalWeight: number; effort: number }> }) =>
     request<{ plan: Array<{ day: string; focus: string; exercises: string[] }> }>('/ai/workout', { method: 'POST', body: JSON.stringify(data) }, token),
+
+  /** Parse a spoken transcript. Writes nothing — see components/voice/Review.tsx for the confirm step. */
+  voice: (token: string, transcript: string, date: string) =>
+    request<VoiceResult>('/ai/voice', { method: 'POST', body: JSON.stringify({ transcript, date }) }, token),
+
+  /**
+   * One turn of the spoken check-in. Stateless server-side: send the whole
+   * conversation each time. Empty `messages` returns the opening line (no model
+   * call). Writes nothing — see components/voice/Review.tsx for the confirm step.
+   */
+  voiceTurn: (token: string, data: {
+    date: string;
+    messages: VoiceChatMsg[];
+    collected: { taskIds: string[]; createNames: string[]; pending: number; foods?: number; workouts?: number };
+    /** What this build can save from the review screen; the coach only asks about what's listed. */
+    supports?: Array<'food_exercise'>;
+    /** 'segments' → audioSegments, 'stream' → audioUrl, 'inline' → audio. Omit for the device voice only. */
+    audio?: 'segments' | 'stream' | 'inline';
+  }) =>
+    request<VoiceTurnResult>('/ai/voice/turn', { method: 'POST', body: JSON.stringify(data) }, token),
 
   snapTrack: (token: string, imageBase64: string) =>
     request<{ name: string; calories: number; protein: number; carbs: number; fats: number; servingNote: string }>(
@@ -775,3 +969,190 @@ export function shiftDate(base: string, days: number): string {
   d.setDate(d.getDate() + days);
   return toDateStr(d);
 }
+
+// ── Plans: advice turned into a routine (spec: docs/plans-spec.md) ───────────
+
+export type PlanFamily = 'hair' | 'skin' | 'weight' | 'sleep' | 'gut' | 'focus' | 'other';
+export type PlanQuestion = { id: string; text: string; options: string[] };
+export type PlanIntake = {
+  family: PlanFamily;
+  title: string;
+  /** 'crisis' → show `reply` and stop; 'see_doctor' → show `reply`, may continue. */
+  concern: 'none' | 'see_doctor' | 'crisis';
+  questions: PlanQuestion[];
+  reply?: string;
+};
+export type PlanActionKind = 'daily' | 'weekly' | 'avoid' | 'once';
+export type PlanDraftAction = {
+  level: number;
+  kind: PlanActionKind;
+  name: string;
+  whenText: string | null;
+  why: string;
+  tiny: string | null;
+  /** Weekly only: 0 = Monday … 6 = Sunday. */
+  days: number[] | null;
+};
+export type PlanSignal = { label: string; unit: string; direction: 'down' | 'up'; howTo: string };
+export type PlanDraft = {
+  title: string;
+  durationDays: 30 | 60 | 90;
+  goalFamily: PlanFamily;
+  causes: { label: string; why: string }[];
+  actions: PlanDraftAction[];
+  timeline: { fromWeek: number; toWeek: number; text: string }[];
+  redFlags: string[];
+  signal: PlanSignal | null;
+  /** Items from the user's pasted advice that were left out, and why. */
+  dropped: { item: string; reason: string }[];
+};
+export type Adherence = { due: number; followed: number; rate: number | null };
+export type PlanSummary = {
+  id: string;
+  title: string;
+  goal_family: PlanFamily;
+  status: 'active' | 'paused' | 'completed' | 'ended';
+  day: number;
+  duration_days: number;
+  level: number;
+  finished: boolean;
+  adherence: { last7: Adherence; all: Adherence };
+  nextCheckpoint: { day: number; due_on: string; done_at: string | null } | null;
+};
+export type PlanCreateInput = {
+  title: string;
+  goalText: string;
+  source: 'goal' | 'pasted' | 'coach';
+  sourceText?: string | null;
+  goalFamily: PlanFamily;
+  intake: Record<string, string>;
+  causes: PlanDraft['causes'];
+  timeline: PlanDraft['timeline'];
+  redFlags: string[];
+  signal: PlanSignal | null;
+  durationDays: 30 | 60 | 90;
+  actions: PlanDraftAction[];
+  replaceExisting?: boolean;
+};
+
+export const plans = {
+  intake: (token: string, goalText: string, sourceText?: string | null) =>
+    request<PlanIntake>('/plans/intake', { method: 'POST', body: JSON.stringify({ goalText, sourceText }) }, token),
+  draft: (token: string, body: { goalText: string; sourceText?: string | null; family: PlanFamily; intake: Record<string, string> }) =>
+    request<PlanDraft>('/plans/draft', { method: 'POST', body: JSON.stringify(body) }, token),
+  /** 409 with `openPlanId` when another plan is running and replaceExisting isn't set. */
+  create: (token: string, body: PlanCreateInput) =>
+    request<PlanSummary & Record<string, any>>('/plans', { method: 'POST', body: JSON.stringify({ ...body, today: today() }) }, token),
+  list: (token: string) => request<PlanSummary[]>(`/plans?today=${today()}`, {}, token),
+  get: (token: string, id: string) => request<PlanDetail>(`/plans/${id}?today=${today()}`, {}, token),
+  setStatus: (token: string, id: string, status: 'active' | 'paused' | 'ended') =>
+    request<PlanDetail>(`/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ status, today: today() }) }, token),
+  editAction: (token: string, id: string, action: { id: string; name?: string; whenText?: string | null; why?: string; tiny?: string | null; days?: number[] }) =>
+    request<PlanDetail>(`/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ actions: [action], today: today() }) }, token),
+  /** 409 when the level is full (`full: 'now' | 'later'`). */
+  addAction: (token: string, id: string, action: { kind: PlanActionKind; name: string; whenText?: string | null; why?: string | null; tiny?: string | null; days?: number[] | null; when: 'now' | 'later' }) =>
+    request<PlanDetail>(`/plans/${id}/actions`, { method: 'POST', body: JSON.stringify({ ...action, today: today() }) }, token),
+  removeAction: (token: string, id: string, actionId: string) =>
+    request<PlanDetail>(`/plans/${id}/actions/${actionId}?today=${today()}`, { method: 'DELETE' }, token),
+  stepDone: (token: string, id: string, actionId: string, done: boolean) =>
+    request<PlanDetail>(`/plans/${id}/actions/${actionId}/done`, { method: 'POST', body: JSON.stringify({ done, today: today() }) }, token),
+  /** Suggestions from pasted advice for a running plan. Nothing is saved yet. */
+  importAdvice: (token: string, id: string, sourceText: string) =>
+    request<{ suggestions: (PlanDraftAction & { duplicateOf: string | null })[]; dropped: { item: string; reason: string }[] }>(
+      `/plans/${id}/import`, { method: 'POST', body: JSON.stringify({ sourceText }) }, token),
+  applyImport: (token: string, id: string, actions: (Omit<PlanDraftAction, 'level'> & { when: 'now' | 'later' })[]) =>
+    request<{ plan: PlanDetail; placed: { name: string; level: number; now: boolean }[]; skipped: string[] }>(
+      `/plans/${id}/import/apply`, { method: 'POST', body: JSON.stringify({ actions, today: today() }) }, token),
+  levelUp: (token: string, id: string) =>
+    request<PlanDetail>(`/plans/${id}/level-up`, { method: 'POST', body: JSON.stringify({ today: today() }) }, token),
+  finish: (token: string, id: string, keepActionIds: string[]) =>
+    request<PlanDetail>(`/plans/${id}/finish`, { method: 'POST', body: JSON.stringify({ keepActionIds, today: today() }) }, token),
+};
+
+export type PlanActionRow = {
+  id: string;
+  level: number;
+  position: number;
+  kind: PlanActionKind;
+  name: string;
+  when_text: string | null;
+  why: string;
+  tiny: string | null;
+  days: number[] | null;
+  task_id: string | null;
+  unlocked_on: string | null;
+  done_at: string | null;
+  locked: boolean;
+  dueToday: boolean;
+  doneToday: boolean;
+  slippedToday: boolean;
+};
+export type PlanLevelUp =
+  | { eligible: true; nextLevel: number }
+  | { eligible: false; reason: 'max_level' | 'too_soon' | 'low_adherence' | 'no_actions' | 'not_active'; daysLeft?: number; rate?: number | null };
+export type PlanDetail = PlanSummary & {
+  goal_text: string;
+  causes: { label: string; why: string }[];
+  timeline: { fromWeek: number; toWeek: number; text: string }[];
+  red_flags: string[];
+  signal: PlanSignal | null;
+  started_on: string;
+  actions: PlanActionRow[];
+  checkpoints: { day: number; due_on: string; done_at: string | null; signal_value: number | null; adherence: number | null; decision: string | null }[];
+  series: { date: string; rate: number | null }[];
+  levelUp: PlanLevelUp;
+};
+
+// ── Coach chat ────────────────────────────────────────────────────────────────
+
+export type CoachMessage = {
+  id: string;
+  role: 'user' | 'coach';
+  text: string;
+  /** Button under a coach reply: start a plan from it, or add it to the running plan. */
+  offer: 'make_plan' | 'add_to_plan' | null;
+  plan_goal: string | null;
+  flagged: string | null;
+  created_at: string;
+};
+
+export type CoachThread = { id: string; title: string; updated_at: string; preview: string | null };
+
+export const coach = {
+  threads: (token: string) =>
+    request<{ threads: CoachThread[]; remaining: number }>('/coach/threads', {}, token),
+  messages: (token: string, threadId: string) =>
+    request<{ thread: { id: string; title: string }; messages: CoachMessage[]; remaining: number }>(`/coach/threads/${threadId}/messages`, {}, token),
+  /** No threadId starts a new chat. 429 with `cap: true` once today's messages are used. */
+  send: (token: string, text: string, threadId: string | null) =>
+    request<{ thread: { id: string; title: string }; messages: CoachMessage[]; remaining: number }>(
+      '/coach/messages', { method: 'POST', body: JSON.stringify({ text, threadId, today: today() }) }, token),
+  rename: (token: string, threadId: string, title: string) =>
+    request<CoachThread>(`/coach/threads/${threadId}`, { method: 'PATCH', body: JSON.stringify({ title }) }, token),
+  remove: (token: string, threadId: string) => request<null>(`/coach/threads/${threadId}`, { method: 'DELETE' }, token),
+};
+
+// ── Challenge invites & buddies ───────────────────────────────────────────────
+
+export type InvitePreview = {
+  code: string;
+  inviter: string;
+  challenge: { id: string; title: string; durationDays: number; domain: string; benefits: string[]; color: string };
+};
+export type Buddy = { id: string; name: string; status: string; daysDone: number; durationDays: number; canNudge: boolean };
+export type BuddyNews = { id: string; kind: 'nudge' | 'joined' | 'completed'; createdAt: string; challengeId: string; challengeTitle: string; from: string };
+
+export const invites = {
+  create: (token: string, challengeId: string) =>
+    request<{ code: string; url: string; playUrl: string }>(`/challenges/${challengeId}/invite`, { method: 'POST' }, token),
+  preview: (code: string) => request<InvitePreview>(`/invites/${encodeURIComponent(code)}`),
+  /** 409 with `own: true` for your own invite. */
+  accept: (token: string, code: string) =>
+    request<{ challengeId: string; joined: boolean; alreadyBuddies: boolean }>(`/invites/${encodeURIComponent(code)}/accept`, { method: 'POST' }, token),
+  buddies: (token: string, challengeId: string) => request<Buddy[]>(`/challenges/${challengeId}/buddies`, {}, token),
+  /** 429 when already nudged today. */
+  nudge: (token: string, challengeId: string, buddyId: string) =>
+    request<{ ok: boolean }>(`/challenges/${challengeId}/buddies/${buddyId}/nudge`, { method: 'POST' }, token),
+  news: (token: string) => request<BuddyNews[]>('/nudges', {}, token),
+  seen: (token: string, ids: string[]) => request<null>('/nudges/seen', { method: 'POST', body: JSON.stringify({ ids }) }, token),
+};

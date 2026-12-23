@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { auth as authApi, users as usersApi, User, OnboardingPayload } from './api';
 import { storage } from './storage';
+import { resetAnalytics, track } from './analytics';
+import { cancelAll as cancelReminders } from './reminders';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -24,6 +26,8 @@ type AuthContextType = {
    *  waiting for React state to flush. */
   signup: (name: string, email: string, password: string) => Promise<string>;
   logout: () => Promise<void>;
+  /** Deletes the account on the server, then clears this phone (session, reminders). */
+  deleteAccount: () => Promise<void>;
   /** `overrideToken` lets callers bypass the closure-captured token when chaining
    *  immediately after signup. */
   completeOnboarding: (payload: OnboardingPayload, overrideToken?: string) => Promise<void>;
@@ -77,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await authApi.login(email, password);
     await storage.setToken(result.token);
     await storage.setUser(result.user);
+    track('logged_in', { method: 'email' });
     setToken(result.token);
     setUser(result.user);
   }
@@ -103,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const me = await authApi.me(token);
       await storage.setToken(token);
       await storage.setUser(me);
+      track('logged_in', { method: 'google', new_user: !me.onboardingDone });
       setToken(token);
       setUser(me);
     };
@@ -149,15 +155,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await authApi.signup(name, email, password);
     await storage.setToken(result.token);
     await storage.setUser(result.user);
+    track('signed_up', { method: 'email' });
     setToken(result.token);
     setUser(result.user);
     return result.token;
   }
 
   async function logout() {
+    resetAnalytics();
     await storage.clear();
     setToken(null);
     setUser(null);
+  }
+
+  async function deleteAccount() {
+    if (!token) throw new Error('Not authenticated');
+    await usersApi.deleteMe(token);
+    track('account_deleted');
+    // Reminders are scheduled on the phone itself — a deleted account mustn't keep nudging.
+    await cancelReminders();
+    await logout();
   }
 
   async function completeOnboarding(payload: OnboardingPayload, overrideToken?: string) {
@@ -165,6 +182,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!t) throw new Error('Not authenticated');
     const res = await usersApi.onboarding(t, payload);
     await storage.setUser(res.user);
+    track('onboarding_completed', {
+      starter_habits: payload.starterHabits?.length ?? 0,
+      starter_challenges: payload.starterChallenges?.length ?? 0,
+      tone: payload.coachingTone ?? null, nudge_time: payload.dailyNudgeTime ?? null,
+    });
     setUser(res.user);
   }
 
@@ -185,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, token, isLoading, onboardingDone,
-      login, loginWithGoogle, signup, logout, completeOnboarding, refreshUser, updateProfile,
+      login, loginWithGoogle, signup, logout, deleteAccount, completeOnboarding, refreshUser, updateProfile,
     }}>
       {children}
     </AuthContext.Provider>

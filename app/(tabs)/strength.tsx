@@ -1,23 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
+  Alert, Modal, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import {
   strength, WorkoutLog, today, shiftDate,
-  BodyPart, SetEntry, ExerciseEntry, TrainingType,
-  BODY_PARTS, EXERCISE_SUGGESTIONS, SPORTS_SUGGESTIONS,
+  BodyPart, TrainingType,
+  BODY_PARTS, SPORTS_SUGGESTIONS,
 } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
 import { DaySelector } from '../../components/DaySelector';
 import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
+import { GlyphIcon } from '../../components/art/GlyphIcon';
+import { EmptyArt } from '../../components/art/Spot';
+import { GlyphName } from '../../components/art/glyphs';
+import { effortFor } from '../../lib/effort';
+import { syncHealth } from '../../lib/health';
 
 const RATING_LABELS = ['Rest','Very light','Light','Easy','Moderate','Medium','Good','Strong','Very strong','Excellent','Elite'];
 
@@ -38,11 +44,18 @@ const BODY_PART_COLORS: Record<string, string> = {
   cardio:    '#34C759',
 };
 
-const TRAINING_TYPES: { key: TrainingType; label: string; icon: string; sub: string; tint: string }[] = [
-  { key: 'gym',    label: 'GYM',        icon: '🏋️', sub: 'Pick a body part', tint: '#EAF2FF' },
-  { key: 'sports', label: 'SPORTS',     icon: '🏀', sub: 'Pick a sport',      tint: '#FFF1E5' },
-  { key: 'cardio', label: 'RUN / WALK', icon: '🏃', sub: 'Time & distance',   tint: '#E2F7EC' },
+// Icons are kit glyphs, not emoji: emoji render differently on every phone.
+const TRAINING_TYPES: { key: TrainingType; label: string; glyph: GlyphName; sub: string; color: string }[] = [
+  { key: 'gym',    label: 'GYM',        glyph: 'dumbbell', sub: 'Pick a body part', color: '#4D96FF' },
+  { key: 'sports', label: 'SPORTS',     glyph: 'whistle',  sub: 'Pick a sport',     color: '#F0A12E' },
+  { key: 'cardio', label: 'RUN / WALK', glyph: 'runner',   sub: 'Time & distance',  color: '#34C759' },
 ];
+
+// BODY_PARTS (lib/api) still carries emoji for other callers; this screen draws glyphs.
+const BODY_PART_GLYPHS: Record<string, GlyphName> = {
+  chest: 'shield', back: 'peak', shoulders: 'bolt', legs: 'runner',
+  biceps: 'dumbbell', triceps: 'flame', abs: 'target', cardio: 'runner',
+};
 
 const RATING_TIERS = [
   { upTo: 2,  label: 'WRECKED', color: '#E84A4A', copy: 'Tough one. Recovery is the work today.' },
@@ -76,24 +89,12 @@ export default function StrengthScreen() {
   // Training type selected from the inline row
   const [trainingType, setTrainingType] = useState<TrainingType | null>(null);
 
-  // GYM flow
-  const [activeBodyPart, setActiveBodyPart] = useState<BodyPart | null>(null);
-  const [exerciseList, setExerciseList]     = useState<ExerciseEntry[]>([]);
-  const [exName, setExName]                 = useState('');
-  const [exSets, setExSets]                 = useState<SetEntry[]>([]);
-  const [setReps, setSetReps]               = useState('');
-  const [setWeight, setSetWeight]           = useState('');
 
   // SPORTS flow
   const [sportName, setSportName]           = useState('');
   const [sportDuration, setSportDuration]   = useState('');
   const [sportIntensity, setSportIntensity] = useState(7);
 
-  // CARDIO flow
-  const [cardioActivity, setCardioActivity] = useState<'Running' | 'Walking'>('Running');
-  const [cardioDistance, setCardioDistance] = useState('');
-  const [cardioDuration, setCardioDuration] = useState('');
-  const [cardioIntensity, setCardioIntensity] = useState(6);
 
   const isToday = selectedDate === today();
 
@@ -122,9 +123,18 @@ export default function StrengthScreen() {
       .catch(() => {});
   }
   useEffect(() => { load(selectedDate).finally(() => setLoading(false)); }, [token, selectedDate]);
+  // Coming back from the workout screen: show the session that was just saved.
+  const firstFocus = useRef(true);
+  useFocusEffect(useCallback(() => {
+    // Pull in runs/walks from Apple Health / Health Connect (throttled; no-op if not connected).
+    if (token) syncHealth(token).then(r => { if (r?.logged) load(selectedDate); }).catch(() => {});
+    if (firstFocus.current) { firstFocus.current = false; return; }
+    load(selectedDate);
+  }, [token, selectedDate]));
   const onRefresh = useCallback(async () => { setRefreshing(true); await load(selectedDate); setRefreshing(false); }, [token, selectedDate]);
 
   // Today's score = max of today's session scores, or 0 if nothing logged.
+  const workoutLoggedToday = logs.some(l => l.mode === 'detailed' && l.category === 'strength');
   const todayScore = logs.length > 0 ? Math.max(...logs.map(l => l.score ?? 0)) : 0;
 
   // ── Quick log ────────────────────────────────────────────────────────────────
@@ -138,63 +148,11 @@ export default function StrengthScreen() {
     finally { setSubmitting(false); }
   }
 
-  // ── GYM helpers ─────────────────────────────────────────────────────────────
+  // ── GYM ─────────────────────────────────────────────────────────────────────
+  // Logging happens on the workout screen (app/workout.tsx); this tab reloads
+  // when you come back to it.
   function openBodyPart(bp: BodyPart) {
-    setActiveBodyPart(bp);
-    setExerciseList([]);
-    setExName(''); setExSets([]); setSetReps(''); setSetWeight('');
-  }
-
-  function addSet() {
-    const reps   = Number(setReps)   || 0;
-    const weight = Number(setWeight) || 0;
-    if (reps <= 0) { Alert.alert('Missing', 'Enter reps for this set.'); return; }
-    setExSets(prev => [...prev, { reps, weight }]);
-    setSetReps(''); setSetWeight('');
-  }
-
-  function removeSet(i: number) {
-    setExSets(prev => prev.filter((_, idx) => idx !== i));
-  }
-
-  function saveExercise() {
-    if (!exName.trim()) { Alert.alert('Missing', 'Pick or enter an exercise name.'); return; }
-    if (exSets.length === 0) { Alert.alert('Missing', 'Add at least one set.'); return; }
-    setExerciseList(prev => [...prev, { name: exName.trim(), sets: exSets }]);
-    setExName(''); setExSets([]); setSetReps(''); setSetWeight('');
-  }
-
-  function removeExercise(i: number) {
-    setExerciseList(prev => prev.filter((_, idx) => idx !== i));
-  }
-
-  async function saveGymSession() {
-    if (!token || !activeBodyPart) return;
-    // If user has pending set/exercise data, commit it
-    let finalList = exerciseList;
-    if (exName.trim() && exSets.length > 0) {
-      finalList = [...exerciseList, { name: exName.trim(), sets: exSets }];
-    }
-    if (finalList.length === 0) { Alert.alert('No exercises', 'Add at least one exercise.'); return; }
-
-    setSubmitting(true);
-    try {
-      await strength.log(token, {
-        mode: 'detailed',
-        date: selectedDate,
-        category: 'strength',
-        bodyPart: activeBodyPart,
-        activity: BODY_PARTS.find(b => b.key === activeBodyPart)?.label.toLowerCase(),
-        intensity: 7,
-        exercises: finalList,
-        streak: 0,
-      });
-      setActiveBodyPart(null);
-      setExerciseList([]); setExName(''); setExSets([]);
-      setTrainingType(null);
-      await load(selectedDate);
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setSubmitting(false); }
+    router.push({ pathname: '/workout', params: { body: bp } });
   }
 
   // ── SPORTS submit ───────────────────────────────────────────────────────────
@@ -218,39 +176,22 @@ export default function StrengthScreen() {
     finally { setSubmitting(false); }
   }
 
-  // ── CARDIO submit ───────────────────────────────────────────────────────────
-  async function saveCardioSession() {
-    if (!token) return;
-    if (!cardioDistance && !cardioDuration) { Alert.alert('Missing', 'Enter distance or duration.'); return; }
-    setSubmitting(true);
-    try {
-      await strength.log(token, {
-        mode: 'detailed',
-        date: selectedDate,
-        category: 'cardio',
-        activity: cardioActivity,
-        durationMins: Number(cardioDuration) || undefined,
-        distanceKm:   Number(cardioDistance) || undefined,
-        intensity:    cardioIntensity,
-        streak: 0,
-      });
-      setCardioDistance(''); setCardioDuration(''); setCardioIntensity(6);
-      setTrainingType(null);
-      await load(selectedDate);
-    } catch (err: any) { Alert.alert('Error', err.message); }
-    finally { setSubmitting(false); }
-  }
-
   if (loading) return <LoadingScreen />;
 
-  const activeBodyPartMeta = BODY_PARTS.find(b => b.key === activeBodyPart);
-  const suggestions = activeBodyPart ? EXERCISE_SUGGESTIONS[activeBodyPart] : [];
 
   return (
     <DarkBackground><SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Text style={[s.modeLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>STRENGTH MODE</Text>
         <View style={{ flex: 1 }} />
+        <TouchableOpacity
+          style={[s.libraryBtn, { borderColor: theme.border }]}
+          onPress={() => router.push('/exercises')}
+          accessibilityLabel="Exercise library"
+        >
+          <Ionicons name="barbell-outline" size={15} color={theme.text} />
+          <Text style={[s.libraryText, { color: theme.text }]}>EXERCISES</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={[s.topIcon, { borderColor: theme.border }]} onPress={() => router.push('/(tabs)/ai')}>
           <Ionicons name="sparkles" size={15} color="#34C759" />
         </TouchableOpacity>
@@ -281,8 +222,20 @@ export default function StrengthScreen() {
         )}
 
         {!loadError && <>
+        {/* A gym workout logged today already carries its own "how hard was it",
+            so the separate quick rating would double-count the same session. */}
+        {isToday && workoutLoggedToday && (
+          <View style={[s.ratedCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <Ionicons name="checkmark-circle" size={22} color={theme.success} />
+            <View style={{ flex: 1 }}>
+              <Text style={[s.ratedTitle, { color: theme.text }]}>Today's workout is logged</Text>
+              <Text style={[s.ratedSub, { color: theme.textSecondary }]}>Effort rated when you saved it. Nothing else to do.</Text>
+            </View>
+          </View>
+        )}
+
         {/* Rating hero card */}
-        {isToday && (() => {
+        {isToday && !workoutLoggedToday && (() => {
           const tier = RATING_TIERS.find(t => rating <= t.upTo) ?? RATING_TIERS[4];
           return (
             <View style={[s.heroCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -385,11 +338,11 @@ export default function StrengthScreen() {
                       backgroundColor: theme.isDark ? '#1E1E1E' : '#FFFFFF',
                       borderWidth: active ? 2 : 1,
                     }]}
-                    onPress={() => setTrainingType(active ? null : tt.key)}
+                    onPress={() => (tt.key === 'cardio' ? router.push('/cardio') : setTrainingType(active ? null : tt.key))}
                     activeOpacity={0.7}
                   >
-                    <View style={[s.trainingIconBubble, { backgroundColor: theme.isDark ? '#2A2A2A' : tt.tint }]}>
-                      <Text style={s.trainingIcon}>{tt.icon}</Text>
+                    <View style={s.trainingIconBubble}>
+                      <GlyphIcon name={tt.glyph} color={tt.color} size={44} />
                     </View>
                     <Text style={[s.trainingLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{tt.label}</Text>
                     <Text style={[s.trainingSub, { color: theme.textSecondary, fontFamily: 'Inter_500Medium' }]}>{tt.sub}</Text>
@@ -415,8 +368,8 @@ export default function StrengthScreen() {
                         {/* Colored top strip */}
                         <View style={[s.bodyCardAccent, { backgroundColor: ac }]} />
                         <View style={s.bodyCardInner}>
-                          <View style={[s.bodyIconBubble, { backgroundColor: ac + '22' }]}>
-                            <Text style={s.bodyIcon}>{bp.icon}</Text>
+                          <View style={s.bodyIconBubble}>
+                            <GlyphIcon name={BODY_PART_GLYPHS[bp.key] ?? 'dumbbell'} color={ac} size={42} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[s.bodyLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{bp.label}</Text>
@@ -428,6 +381,18 @@ export default function StrengthScreen() {
                     );
                   })}
                 </View>
+                <TouchableOpacity
+                  style={[s.libraryCard, { borderColor: theme.border, backgroundColor: theme.isDark ? '#1A1A1A' : '#FFFFFF' }]}
+                  onPress={() => router.push('/exercises')}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="book-outline" size={20} color={theme.text} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.libraryCardTitle, { color: theme.text }]}>Not sure what to do?</Text>
+                    <Text style={[s.libraryCardSub, { color: theme.textSecondary }]}>Browse exercises with photos and how-to steps</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                </TouchableOpacity>
               </>
             )}
 
@@ -476,50 +441,19 @@ export default function StrengthScreen() {
             )}
 
             {/* CARDIO inline form */}
-            {trainingType === 'cardio' && (
-              <View style={[s.inlineForm, { backgroundColor: theme.isDark ? '#1E1E1E' : '#FFFFFF', borderColor: theme.border }]}>
-                <Text style={[s.formLabel, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>ACTIVITY</Text>
-                <View style={s.dualRow}>
-                  {(['Running', 'Walking'] as const).map(a => (
-                    <TouchableOpacity
-                      key={a}
-                      style={[s.dualBtn, {
-                        borderColor: cardioActivity === a ? theme.text : theme.border,
-                        backgroundColor: cardioActivity === a ? theme.text : 'transparent',
-                      }]}
-                      onPress={() => setCardioActivity(a)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[s.dualBtnText, {
-                        color: cardioActivity === a ? theme.bg : theme.textSecondary,
-                        fontFamily: 'Inter_900Black',
-                      }]}>{a.toUpperCase()}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View style={s.numRow}>
-                  <NumField label="DISTANCE" unit="km" value={cardioDistance} onChange={setCardioDistance} theme={theme} />
-                  <NumField label="DURATION" unit="min" value={cardioDuration} onChange={setCardioDuration} theme={theme} />
-                </View>
-                <View style={s.numRow}>
-                  <NumField label="INTENSITY" unit="/10" value={String(cardioIntensity)} onChange={v => setCardioIntensity(Math.min(10, Number(v) || 0))} theme={theme} />
-                </View>
-
-                <TouchableOpacity
-                  style={[s.bigSaveBtn, { backgroundColor: theme.text, opacity: submitting ? 0.4 : 1 }]}
-                  onPress={saveCardioSession} disabled={submitting}
-                >
-                  <Text style={[s.bigSaveText, { color: theme.bg, fontFamily: 'Inter_900Black' }]}>{submitting ? 'SAVING...' : 'LOG SESSION →'}</Text>
-                </TouchableOpacity>
-              </View>
-            )}
           </>
         )}
 
         {/* Read-only state for past days */}
         {!isToday && logs.length === 0 && (
-          <View style={s.empty}><Text style={[s.emptyText, { color: theme.textSecondary }]}>NO ACTIVITY DATA FOR THIS DAY</Text></View>
+          <EmptyArt
+            glyph="dumbbell"
+            color={theme.accent}
+            title="No session this day"
+            body="Rest days count. Today's still yours to log."
+            textColor={theme.text}
+            subColor={theme.textSecondary}
+          />
         )}
 
         {logs.length > 0 && (
@@ -535,135 +469,6 @@ export default function StrengthScreen() {
       </ScrollView>
       </DateSwipe>
 
-      {/* ── GYM body-part / multi-set exercise modal ── */}
-      <Modal visible={!!activeBodyPart} transparent animationType="slide" onRequestClose={() => setActiveBodyPart(null)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <Pressable style={[ef.backdrop, { backgroundColor: theme.backdrop }]} onPress={() => setActiveBodyPart(null)} />
-          <View style={[ef.sheet, { backgroundColor: theme.cardElevated }]}>
-            <View style={[ef.handle, { backgroundColor: theme.border }]} />
-            <View style={ef.header}>
-              <Text style={ef.headerIcon}>{activeBodyPartMeta?.icon}</Text>
-              <Text style={[ef.headerTitle, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{activeBodyPartMeta?.label}</Text>
-              <View style={{ flex: 1 }} />
-              <TouchableOpacity onPress={() => setActiveBodyPart(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons name="close" size={20} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-              {/* Exercise picker */}
-              <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>EXERCISE</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ef.suggestRow}>
-                {suggestions.map(sg => (
-                  <TouchableOpacity
-                    key={sg}
-                    style={[ef.suggestChip, { borderColor: exName === sg ? theme.text : theme.border, backgroundColor: exName === sg ? theme.text : (theme.isDark ? '#2A2A2A' : '#FFFFFF') }]}
-                    onPress={() => setExName(sg)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[ef.suggestText, {
-                      color: exName === sg ? theme.bg : theme.textSecondary,
-                      fontFamily: 'Inter_700Bold',
-                    }]}>{sg}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <TextInput
-                style={[ef.nameInput, { color: theme.text, borderColor: theme.border, fontFamily: 'Inter_700Bold', backgroundColor: theme.isDark ? '#2A2A2A' : '#FFFFFF' }]}
-                value={exName} onChangeText={setExName}
-                placeholder="Or type the exercise..."
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="words"
-              />
-
-              {/* Sets list (already added for the current exercise) */}
-              {exSets.length > 0 && (
-                <>
-                  <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                    SETS — {exSets.length} added
-                  </Text>
-                  {exSets.map((st, i) => (
-                    <View key={i} style={[ef.setRow, { borderColor: theme.border, backgroundColor: theme.isDark ? '#2A2A2A' : '#FFFFFF' }]}>
-                      <Text style={[ef.setIdx, { color: theme.textSecondary, fontFamily: 'Inter_900Black' }]}>{i + 1}</Text>
-                      <Text style={[ef.setMeta, { color: theme.text, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-                        {st.reps} reps{st.weight > 0 ? ` · ${st.weight} kg` : ''}
-                      </Text>
-                      <View style={{ flex: 1 }} />
-                      <TouchableOpacity onPress={() => removeSet(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="close" size={14} color={theme.textSecondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </>
-              )}
-
-              {/* Add set form */}
-              <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                {exSets.length === 0 ? 'FIRST SET' : `SET ${exSets.length + 1}`}
-              </Text>
-              <View style={ef.numRow}>
-                <NumField label="REPS"   value={setReps}   onChange={setSetReps}   theme={theme} />
-                <NumField label="WEIGHT" unit="kg" value={setWeight} onChange={setSetWeight} theme={theme} />
-              </View>
-
-              <TouchableOpacity
-                style={[ef.addSetBtn, { borderColor: theme.text }]}
-                onPress={addSet}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="add" size={16} color={theme.text} />
-                <Text style={[ef.addSetBtnText, { color: theme.text, fontFamily: 'Inter_900Black' }]}>ADD SET</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[ef.saveExBtn, { backgroundColor: theme.overlay, opacity: (exSets.length === 0 || !exName.trim()) ? 0.4 : 1 }]}
-                onPress={saveExercise}
-                disabled={exSets.length === 0 || !exName.trim()}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="checkmark" size={14} color={theme.text} />
-                <Text style={[ef.saveExBtnText, { color: theme.text, fontFamily: 'Inter_900Black' }]}>SAVE EXERCISE</Text>
-              </TouchableOpacity>
-
-              {/* List of saved exercises in this session */}
-              {exerciseList.length > 0 && (
-                <>
-                  <View style={[ef.divider, { backgroundColor: theme.border }]} />
-                  <Text style={[ef.label, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-                    THIS SESSION ({exerciseList.length})
-                  </Text>
-                  {exerciseList.map((ex, i) => (
-                    <View key={i} style={[ef.exItem, { borderColor: theme.border }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[ef.exName, { color: theme.text, fontFamily: 'Inter_700Bold' }]}>{ex.name}</Text>
-                        <Text style={[ef.exMeta, { color: theme.textSecondary, fontFamily: 'SpaceGrotesk_500Medium' }]}>
-                          {ex.sets.length} {ex.sets.length === 1 ? 'set' : 'sets'}
-                          {' · '}
-                          {ex.sets.map(st => `${st.reps}${st.weight > 0 ? `@${st.weight}` : ''}`).join(', ')}
-                        </Text>
-                      </View>
-                      <TouchableOpacity onPress={() => removeExercise(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="trash-outline" size={14} color={theme.textSecondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </>
-              )}
-
-              <TouchableOpacity
-                style={[ef.finalSaveBtn, { backgroundColor: theme.text, opacity: ((exerciseList.length === 0 && exSets.length === 0) || submitting) ? 0.4 : 1 }]}
-                onPress={saveGymSession}
-                disabled={(exerciseList.length === 0 && exSets.length === 0) || submitting}
-                activeOpacity={0.8}
-              >
-                <Text style={[ef.finalSaveText, { color: theme.bg, fontFamily: 'Inter_900Black' }]}>
-                  {submitting ? 'SAVING...' : 'SAVE SESSION →'}
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
     </SafeAreaView></DarkBackground>
   );
 }
@@ -671,7 +476,7 @@ export default function StrengthScreen() {
 // ── Rating scroll picker ──────────────────────────────────────────────────────
 const ITEM_W = 56;
 function RatingScroll({ value, onChange, theme }: { value: number; onChange: (n: number) => void; theme: any }) {
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
   useEffect(() => { ref.current?.scrollTo({ x: value * ITEM_W, animated: true }); }, []);
   return (
     <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false}
@@ -732,19 +537,22 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
   const exercises = Array.isArray(log.exercises) ? log.exercises : [];
 
   // Top label
-  let topIcon = '';
+  let topIcon: { glyph: GlyphName; color: string } | null = null;
   let topLabel = '';
   if (isQuick) { topLabel = 'QUICK LOG'; }
-  else if (log.category === 'cardio')  { topIcon = '🏃'; topLabel = (log.activity ?? 'CARDIO').toUpperCase(); }
-  else if (log.category === 'games')   { topIcon = '🏀'; topLabel = (log.activity ?? 'SPORT').toUpperCase(); }
-  else if (bpMeta) { topIcon = bpMeta.icon; topLabel = bpMeta.label; }
+  else if (log.category === 'cardio')  { topIcon = { glyph: 'runner',  color: '#34C759' }; topLabel = (log.activity ?? 'CARDIO').toUpperCase(); }
+  else if (log.category === 'games')   { topIcon = { glyph: 'whistle', color: '#F0A12E' }; topLabel = (log.activity ?? 'SPORT').toUpperCase(); }
+  else if (bpMeta) {
+    topIcon = { glyph: BODY_PART_GLYPHS[bpMeta.key] ?? 'dumbbell', color: BODY_PART_COLORS[bpMeta.key] ?? '#22A664' };
+    topLabel = bpMeta.label;
+  }
   else { topLabel = (log.category ?? 'SESSION').toUpperCase(); }
 
   return (
     <View style={[sc.card, { borderColor: theme.border }]}>
       <View style={sc.header}>
         <View style={[sc.badge, { backgroundColor: theme.surfaceStrong }]}>
-          {!!topIcon && <Text style={sc.badgeIcon}>{topIcon}</Text>}
+          {!!topIcon && <GlyphIcon name={topIcon.glyph} color={topIcon.color} size={14} inkColor={theme.text} />}
           <Text style={[sc.badgeText, { color: theme.text, fontFamily: 'Inter_700Bold' }]}>{topLabel}</Text>
         </View>
         <View style={{ flex: 1 }} />
@@ -766,11 +574,23 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
       {!isQuick && log.category === 'cardio' && (
         <View style={sc.body}>
           <Text style={[sc.cardioMeta, { color: theme.text, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-            {log.distanceKm != null ? `${log.distanceKm} km` : ''}{log.distanceKm != null && log.durationMins ? ' · ' : ''}{log.durationMins ? `${log.durationMins} min` : ''}
+            {[
+              log.distanceKm != null ? `${log.distanceKm} km` : '',
+              log.durationMins ? `${log.durationMins} min` : '',
+              // Pace for runs and walks, speed for rides.
+              log.distanceKm && log.durationMins
+                ? (/cycl|bik/i.test(log.activity ?? '')
+                    ? `${(log.distanceKm / (log.durationMins / 60)).toFixed(1)} km/h`
+                    : `${Math.floor((log.durationMins * 60) / log.distanceKm / 60)}:${String(Math.round(((log.durationMins * 60) / log.distanceKm) % 60)).padStart(2, '0')} /km`)
+                : '',
+            ].filter(Boolean).join(' · ')}
           </Text>
-          {log.intensity != null && (
-            <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>INTENSITY {log.intensity}/10</Text>
-          )}
+          <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
+            {[
+              effortFor(log.intensity) ? `${effortFor(log.intensity)!.emoji} ${effortFor(log.intensity)!.label.toUpperCase()}` : '',
+              log.notes === 'Imported from Health' ? '♥ FROM HEALTH' : '',
+            ].filter(Boolean).join('  ·  ')}
+          </Text>
         </View>
       )}
 
@@ -787,6 +607,14 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
 
       {!isQuick && log.category === 'strength' && exercises.length > 0 && (
         <View style={sc.body}>
+          {(() => {
+            const eff = effortFor(log.intensity);
+            return eff ? (
+              <Text style={[sc.quickWord, { color: theme.textSecondary, fontFamily: 'Inter_700Bold', marginBottom: 4 }]}>
+                {eff.emoji} {eff.label.toUpperCase()}
+              </Text>
+            ) : null;
+          })()}
           {exercises.map((ex, i) => (
             <View key={i} style={sc.exRow}>
               <View style={{ flex: 1 }}>
@@ -806,9 +634,17 @@ function SessionCard({ log, theme }: { log: WorkoutLog; theme: any }) {
 // ── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   safe:           { flex: 1 },
+  ratedCard:      { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 16, borderRadius: 20, borderWidth: 1 },
+  ratedTitle:     { fontSize: 15, fontFamily: 'Inter_800ExtraBold' },
+  ratedSub:       { fontSize: 12, fontFamily: 'Inter_500Medium', marginTop: 2 },
   topBar:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6, gap: 10 },
   modeLabel:      { fontSize: 10, letterSpacing: 1.5 },
   topIcon:        { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  libraryBtn:     { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1 },
+  libraryCard:    { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
+  libraryCardTitle: { fontSize: 14, fontFamily: 'Inter_800ExtraBold' },
+  libraryCardSub: { fontSize: 12, fontFamily: 'Inter_500Medium', marginTop: 2 },
+  libraryText:    { fontSize: 10, letterSpacing: 1.5, fontFamily: 'Inter_900Black' },
   datesRow:       { paddingHorizontal: 14, paddingBottom: 8 },
   scroll:         { paddingBottom: 120 },
 
@@ -835,7 +671,6 @@ const s = StyleSheet.create({
   trainingRow:    { flexDirection: 'row', paddingHorizontal: 14, gap: 8 },
   trainingCard:   { flex: 1, borderWidth: 1, borderRadius: 14, padding: 14, alignItems: 'center', gap: 6 },
   trainingIconBubble: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  trainingIcon:   { fontSize: 22 },
   trainingLabel:  { fontSize: 11, letterSpacing: 2 },
   trainingSub:    { fontSize: 8, letterSpacing: 0.5, textAlign: 'center' },
 
@@ -845,7 +680,6 @@ const s = StyleSheet.create({
   bodyCardAccent: { height: 4 },
   bodyCardInner:  { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   bodyIconBubble: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  bodyIcon:       { fontSize: 22 },
   bodyLabel:      { fontSize: 12, letterSpacing: 0.5 },
   bodySubLabel:   { fontSize: 10, marginTop: 2 },
 
@@ -867,8 +701,6 @@ const s = StyleSheet.create({
   sectionHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, paddingTop: 20 },
   sectionTitle:   { fontSize: 9, letterSpacing: 3 },
   sectionCount:   { fontSize: 9 },
-  empty:          { alignItems: 'center', paddingVertical: 48 },
-  emptyText:      { fontSize: 9, letterSpacing: 3 },
 });
 
 function sscDayLetter(dateStr: string) {
@@ -985,34 +817,9 @@ const ssc = StyleSheet.create({
 
 // Exercise form modal styles
 const ef = StyleSheet.create({
-  backdrop:        { flex: 1 },
-  sheet:           { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, maxHeight: '92%' },
-  handle:          { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
-  header:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
-  headerIcon:      { fontSize: 22 },
-  headerTitle:     { fontSize: 16, letterSpacing: 3 },
-  label:           { fontSize: 8, letterSpacing: 2.5, paddingHorizontal: 20, marginTop: 14, marginBottom: 8 },
-  suggestRow:      { paddingHorizontal: 20, gap: 8 },
-  suggestChip:     { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
-  suggestText:     { fontSize: 10, letterSpacing: 1 },
-  nameInput:       { marginHorizontal: 20, marginTop: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  setRow:          { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 6, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, borderRadius: 10 },
-  setIdx:          { fontSize: 13, width: 18 },
-  setMeta:         { fontSize: 14 },
-  numRow:          { flexDirection: 'row', paddingHorizontal: 20, gap: 8 },
   numField:        { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
   numLabel:        { fontSize: 8, letterSpacing: 1.5 },
   numInput:        { fontSize: 22 },
-  addSetBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 20, marginTop: 12, paddingVertical: 12, borderWidth: 1, borderRadius: 10, borderStyle: 'dashed' },
-  addSetBtnText:   { fontSize: 10, letterSpacing: 3 },
-  saveExBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 20, marginTop: 10, paddingVertical: 12, borderRadius: 10 },
-  saveExBtnText:   { fontSize: 10, letterSpacing: 3 },
-  divider:         { height: 1, marginHorizontal: 20, marginTop: 18, marginBottom: 4 },
-  exItem:          { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 8, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderRadius: 10 },
-  exName:          { fontSize: 12, letterSpacing: 0.3 },
-  exMeta:          { fontSize: 10, marginTop: 2 },
-  finalSaveBtn:    { marginHorizontal: 20, marginTop: 24, paddingVertical: 16, alignItems: 'center', borderRadius: 12 },
-  finalSaveText:   { fontSize: 11, letterSpacing: 4 },
 });
 
 // Session card styles
@@ -1020,7 +827,6 @@ const sc = StyleSheet.create({
   card:       { marginHorizontal: 16, marginTop: 10, borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
   header:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
   badge:      { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeIcon:  { fontSize: 12 },
   badgeText:  { fontSize: 9, letterSpacing: 1.5 },
   time:       { fontSize: 10, letterSpacing: 0.5 },
   scorePill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },

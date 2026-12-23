@@ -3,7 +3,6 @@ import {
   Alert,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -15,8 +14,10 @@ import {
 import { Link, useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
+import { PasswordInput } from '../../components/PasswordInput';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+import { KeyboardAvoider } from '../../components/KeyboardAvoider';
 
 type Field = 'name' | 'email' | 'password';
 
@@ -103,10 +104,8 @@ export default function SignupScreen() {
 
   return (
     <DarkBackground>
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoider
+        style={s.flex}>
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
           {/* ── Hero ── */}
           <Animated.View style={[s.hero, enter(0)]}>
@@ -155,7 +154,7 @@ export default function SignupScreen() {
 
             <View style={s.inputGroup}>
               <Text style={s.label}>PASSWORD</Text>
-              <TextInput
+              <PasswordInput
                 style={[s.input, focused === 'password' && s.inputFocused]}
                 value={password}
                 onChangeText={setPassword}
@@ -163,7 +162,7 @@ export default function SignupScreen() {
                 onBlur={() => setFocused(null)}
                 placeholder="At least 8 characters"
                 placeholderTextColor={theme.textTertiary}
-                secureTextEntry
+                iconColor={theme.textTertiary}
                 returnKeyType="done"
                 onSubmitEditing={handleSignup}
               />
@@ -202,7 +201,7 @@ export default function SignupScreen() {
             </View>
           </Animated.View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoider>
     </DarkBackground>
   );
 }

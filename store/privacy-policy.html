@@ -25,7 +25,7 @@
 <body>
   <div class="wrap">
     <h1>Privacy Policy</h1>
-    <p class="updated">Grittt &middot; Last updated: 9 June 2026</p>
+    <p class="updated">Grittt &middot; Last updated: 9 November 2026</p>
 
     <p>This Privacy Policy explains how Grittt (&ldquo;Grittt,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) collects,
        uses, and protects your information when you use the Grittt mobile application (the &ldquo;App&rdquo;).
@@ -35,12 +35,25 @@
     <h2>1. Information We Collect</h2>
     <ul>
       <li><strong>Account information.</strong> When you sign in with Google, we receive your name, email
-          address, profile picture, and Google account identifier to create and secure your account.</li>
+          address, profile picture, and Google account identifier to create and secure your account. If you
+          sign up with email, we store your name, email and a securely hashed password.</li>
       <li><strong>App content you create.</strong> The habits you track, check-ins, streaks, counts,
           discipline scores, challenges you join, and any profile details you enter.</li>
-      <li><strong>Microphone / audio (optional).</strong> If you use a feature that requires it, the App may
-          access your microphone <em>only while you actively use that feature</em>. Audio is used solely to
-          provide that feature and is not recorded in the background.</li>
+      <li><strong>Plans and coach chats.</strong> The goals you describe, your answers to a plan's questions,
+          any advice you paste in (for example from another AI app), your plan's actions and check-ins, and
+          the messages you exchange with the in-app coach. You can delete coach chats in the App at any time.</li>
+      <li><strong>Voice check-ins (optional).</strong> If you use a voice check-in, the App uses your
+          microphone <em>only while the check-in is open</em>. Your speech is turned into text by your phone's
+          own speech-recognition service; we receive the <strong>text</strong>, never a recording. The coach's
+          spoken replies are generated from text and kept only briefly (a few minutes) to play them.</li>
+      <li><strong>Meal photos (optional).</strong> If you photograph a meal to estimate its nutrition, the
+          photo is sent for analysis and is not stored by us.</li>
+      <li><strong>Usage analytics.</strong> How the App is used &mdash; for example which screens are opened,
+          whether a plan was started or a check-in finished &mdash; together with an account identifier and
+          basic device information (model, OS version, app version). We do <strong>not</strong> send your name,
+          email, habit names, goals, chat messages or voice text to our analytics provider.</li>
+      <li><strong>Reminders.</strong> Daily reminders are scheduled on your phone; no extra data leaves your
+          device to send them.</li>
       <li><strong>Technical data.</strong> Basic device and usage information needed to operate the service
           reliably (e.g., error logs).</li>
     </ul>
@@ -49,7 +62,9 @@
     <ul>
       <li>To provide the App and sync your data across sessions and devices.</li>
       <li>To calculate streaks, discipline scores, and progress.</li>
-      <li>To generate personalized insights and motivational messages (see Third-Party Services below).</li>
+      <li>To generate personalized insights and motivational messages, build your plans, answer you in coach
+          chats and run voice check-ins (see Third-Party Services below).</li>
+      <li>To understand which features help people and where they get stuck, so we can improve the App.</li>
       <li>To maintain security and improve reliability.</li>
     </ul>
 
@@ -57,9 +72,15 @@
     <p>We use a limited number of trusted providers to operate the App:</p>
     <ul>
       <li><strong>Google Sign-In</strong> &mdash; for authentication.</li>
-      <li><strong>OpenAI</strong> &mdash; to generate AI-based insights and motivational nudges. When you use
-          these features, relevant habit context (such as a habit name and streak length) is sent to the
-          provider to generate a response. It is not used to identify you.</li>
+      <li><strong>OpenAI</strong> &mdash; to generate AI-based insights, plans, coach replies and voice
+          check-ins, to estimate nutrition from meal photos, and to turn the coach's replies into speech. When
+          you use these features, the relevant content is sent to the provider: for example your habits and
+          recent progress, a plan's goal and your answers, your coach messages, the text of a voice check-in,
+          or a meal photo. It is used to generate a response, not to identify you.</li>
+      <li><strong>Your phone's speech recognition</strong> (Google on Android) &mdash; turns your speech into
+          text during a voice check-in, under your phone's own terms.</li>
+      <li><strong>PostHog</strong> &mdash; product analytics, as described in &ldquo;Usage analytics&rdquo; above
+          (hosted in the United States).</li>
       <li><strong>Cloud hosting (Amazon Web Services)</strong> &mdash; to host the backend and store your data.</li>
     </ul>
 
@@ -67,10 +88,15 @@
     <p>We do <strong>not</strong> sell your personal information. We share data only with the service providers
        above, strictly to operate the App, or where required by law.</p>
 
-    <h2>5. Data Retention &amp; Deletion</h2>
-    <p>We keep your data while your account is active. You can request deletion of your account and associated
-       data at any time by emailing us at the address below. We will delete your data within a reasonable
-       period unless retention is required by law.</p>
+    <h2 id="delete">5. Data Retention &amp; Deletion</h2>
+    <p>We keep your data while your account is active. Coach chats can be deleted in the App at any time; voice
+       recordings are never stored.</p>
+    <p><strong>Delete your account in the App:</strong> open <em>Profile &rarr; Edit profile</em> (the pencil icon),
+       scroll to the bottom and tap <em>Delete account</em>, then confirm. Your account and all associated data &mdash;
+       habits, streaks, plans, coach chats, challenges and logs &mdash; are permanently deleted from our servers
+       immediately.</p>
+    <p><strong>Without the App:</strong> email us from your account&rsquo;s email address at the address below and we
+       will delete your account and data within 7 days, unless retention is required by law.</p>
 
     <h2>6. Security</h2>
     <p>Data is transmitted over encrypted HTTPS connections and stored on access-controlled servers. No method

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Platform, ScrollView,
+  Alert, Platform, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +9,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { DarkBackground } from '../components/DarkBackground';
 import { useTheme } from '../components/ThemeContext';
 import { useAuth } from '../lib/auth';
+import { askPermission, diagnoseReminders, openSystemSettings, permissionState, sendTestReminder } from '../lib/reminders';
+import { slotLabel } from '../lib/useReminders';
+import { KeyboardAvoider } from '../components/KeyboardAvoider';
+import { Avatar } from '../components/avatar/Avatar';
+import { AvatarPicker } from '../components/avatar/AvatarPicker';
 
 type Priority = 'disc' | 'fuel' | 'phys';
 type Nudge    = 'morning' | 'midday' | 'evening' | 'before_bed';
@@ -98,7 +103,7 @@ function Segmented<T extends string>({ label, opts, value, onSelect, theme }: {
 export default function EditProfileScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, deleteAccount } = useAuth();
 
   const [name, setName]       = useState(user?.name ?? '');
   const [age, setAge]         = useState(user?.age != null ? String(user.age) : '');
@@ -110,6 +115,51 @@ export default function EditProfileScreen() {
   const [notifs, setNotifs]     = useState<boolean>(user?.notificationsEnabled ?? true);
 
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // Two confirmations: this can't be undone and takes plans, chats and streaks with it.
+  function confirmDelete() {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your account and all your data — habits, streaks, plans, coach chats and challenges. It can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', style: 'destructive', onPress: () => Alert.alert(
+          'Are you sure?',
+          `${user?.email ?? 'This account'} will be deleted right now.`,
+          [
+            { text: 'Keep my account', style: 'cancel' },
+            { text: 'Delete forever', style: 'destructive', onPress: runDelete },
+          ],
+        ) },
+      ],
+    );
+  }
+
+  async function runDelete() {
+    setDeleting(true);
+    try {
+      await deleteAccount(); // signs out; the root layout takes the user back to sign-in
+    } catch (err: any) {
+      setDeleting(false);
+      Alert.alert('Could not delete', err?.message || 'Check your connection and try again.');
+    }
+  }
+
+  // Turning reminders on asks the phone right away, so "on" here means they'll arrive.
+  async function toggleNotifs(next: boolean) {
+    setNotifs(next);
+    if (!next) return;
+    if (await askPermission()) return;
+    if ((await permissionState()) === 'denied') {
+      Alert.alert(
+        'Notifications are blocked',
+        'Grittt is not allowed to send notifications on this phone. Turn them on in Settings to get your daily nudge.',
+        [{ text: 'Not now', style: 'cancel' }, { text: 'Open Settings', onPress: openSystemSettings }],
+      );
+    }
+  }
 
   async function handleSave() {
     if (!name.trim()) {
@@ -150,9 +200,17 @@ export default function EditProfileScreen() {
           <View style={{ width: 24 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoider style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
+
+            {/* Profile picture: an animated character or their own photo */}
+            <TouchableOpacity style={st.avatarWrap} onPress={() => setPicking(true)} activeOpacity={0.8}
+              accessibilityRole="button" accessibilityLabel="Change profile picture">
+              <Avatar url={user?.avatar_url} name={user?.name} size={96} />
+              <Text style={[st.avatarLink, { color: theme.accent }]}>Change picture</Text>
+            </TouchableOpacity>
+            <AvatarPicker visible={picking} onClose={() => setPicking(false)} />
 
             <Text style={[st.section, { color: ink2 }]}>ABOUT YOU</Text>
             <Field label="Name" value={name} onChange={setName} theme={theme} placeholder="Your name" />
@@ -163,13 +221,42 @@ export default function EditProfileScreen() {
             <Text style={[st.section, { color: ink2, marginTop: 8 }]}>HOW GRITTT COACHES YOU</Text>
             <Segmented label="Main priority" opts={PRIORITY_OPTS} value={priority} onSelect={setPriority} theme={theme} />
             <Segmented label="Daily nudge time" opts={NUDGE_OPTS} value={nudge} onSelect={setNudge} theme={theme} />
+            {notifs && (
+              <Text style={[st.nudgeHint, { color: ink2 }]}>
+                Reminder at {slotLabel(nudge)}, skipped on days you've already logged.
+              </Text>
+            )}
             <Segmented label="Coaching tone" opts={TONE_OPTS} value={tone} onSelect={setTone} theme={theme} />
 
             <View style={[st.switchRow, { borderColor: theme.border }]}>
               <Text style={[st.label, { color: ink, marginBottom: 0 }]}>Notifications</Text>
               <View style={{ flex: 1 }} />
-              <Switch value={notifs} onValueChange={setNotifs} />
+              <Switch value={notifs} onValueChange={toggleNotifs} />
             </View>
+
+            {/* Development builds only: see a real reminder now instead of waiting for the evening. */}
+            {__DEV__ && (
+              <View style={st.testRow}>
+                {(['daily', 'streak'] as const).map(kind => (
+                  <TouchableOpacity
+                    key={kind}
+                    style={[st.testBtn, { borderColor: theme.border }]}
+                    onPress={async () => {
+                      const ok = await sendTestReminder(kind, tone, name);
+                      if (!ok) Alert.alert('No permission', 'Allow notifications for Grittt first.');
+                    }}
+                  >
+                    <Text style={[st.testText, { color: ink }]}>TEST {kind === 'daily' ? 'DAILY' : 'STREAK'} (5S)</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={[st.testBtn, { borderColor: theme.border }]}
+                  onPress={async () => Alert.alert('Notification diagnostics', await diagnoseReminders())}
+                >
+                  <Text style={[st.testText, { color: ink }]}>DIAGNOSE</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             <TouchableOpacity
               style={[st.saveBtn, { backgroundColor: theme.inverse, opacity: saving ? 0.6 : 1 }]}
@@ -185,14 +272,26 @@ export default function EditProfileScreen() {
             <Text style={[st.emailNote, { color: theme.textMuted }]}>
               Signed in as {user?.email}
             </Text>
+
+            <TouchableOpacity style={st.deleteBtn} onPress={confirmDelete} disabled={deleting} hitSlop={8}>
+              <Text style={[st.deleteText, { color: theme.danger, opacity: deleting ? 0.5 : 1 }]}>
+                {deleting ? 'DELETING…' : 'DELETE ACCOUNT'}
+              </Text>
+            </TouchableOpacity>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAvoider>
       </SafeAreaView>
     </DarkBackground>
   );
 }
 
 const st = StyleSheet.create({
+  avatarWrap: { alignItems: 'center', marginTop: 4, marginBottom: 18 },
+  avatarLink: { fontFamily: 'Inter_700Bold', fontSize: 14, marginTop: 10 },
+  testRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  testBtn: { flex: 1, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
+  testText: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },
+  nudgeHint: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: -6, marginBottom: 14 },
   topBar:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 14, letterSpacing: 2 },
   body:     { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48, gap: 14 },
@@ -207,4 +306,6 @@ const st = StyleSheet.create({
   saveBtn:  { borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 18 },
   saveText: { fontSize: 14, letterSpacing: 1.5 },
   emailNote:{ fontSize: 12, textAlign: 'center', fontFamily: 'Inter_500Medium', marginTop: 14 },
+  deleteBtn:{ alignSelf: 'center', paddingVertical: 10, marginTop: 18 },
+  deleteText:{ fontSize: 12, letterSpacing: 1.5, fontFamily: 'Inter_700Bold' },
 });

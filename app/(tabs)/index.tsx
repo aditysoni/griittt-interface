@@ -17,6 +17,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
+import { useReminderSync } from '../../lib/useReminders';
+import { ReminderPrompt } from '../../components/ReminderPrompt';
+import { BuddyNewsBanner } from '../../components/challenges/BuddyNewsBanner';
+import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
+import { useOpenPlan } from '../../components/plans/useOpenPlan';
+import { artFor } from '../../components/plans/planArt';
+import { planEvents } from '../../lib/planEvents';
+import { usePlanHabitsMixed } from '../../lib/planPrefs';
+import { track, useFeatureFlag } from '../../lib/analytics';
+import { celebrateWin } from '../../lib/review';
 import { habits, Task, tasks, today, toDateStr, CONTROL_PRESETS, challenges } from '../../lib/api';
 import { LoadingScreen } from '../../components/LoadingScreen';
 import { ErrorState } from '../../components/ErrorState';
@@ -24,8 +34,28 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { DaySelector } from '../../components/DaySelector';
 import { DateSwipe, useDateNav } from '../../components/DateSwipe';
 import { useTheme } from '../../components/ThemeContext';
+import { GlyphIcon } from '../../components/art/GlyphIcon';
+import { EmptyArt } from '../../components/art/Spot';
+import { GlyphName } from '../../components/art/glyphs';
+
+// CONTROL_PRESETS (lib/api) carries emoji; the picker draws kit glyphs instead,
+// since emoji render differently on every phone.
+const PRESET_GLYPHS: Record<string, GlyphName> = {
+  'Cigarettes': 'flame', 'Alcohol': 'glass', 'Masturbation': 'shield',
+  'Instagram / Reels': 'phone', 'Gambling': 'chart', 'Junk Food': 'burger',
+  'Social Media': 'phone', 'Caffeine': 'bolt',
+};
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
+import { VoiceChat } from '../../components/voice/VoiceChat';
+import { isVoiceAvailable } from '../../components/voice/speech';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+
+// Evaluated once: false in every build without GRITTT_VOICE=1 (see app.config.js).
+const VOICE = isVoiceAvailable();
+// Expo Go has no speech recognizer, but the check-in still works typed — the coach
+// talks, you type. Lets the conversation be tested on an iPhone without a dev build.
+const TYPED_VOICE_IN_EXPO_GO = __DEV__ && Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 type HabitType = 'build' | 'control';
 type TimeSlot  = 'morning' | 'afternoon' | 'evening' | 'night' | 'allday';
@@ -103,6 +133,7 @@ export default function HabitsScreen() {
   const [newDays, setNewDays]           = useState<number[]>([0,1,2,3,4,5,6]);
   const [adding, setAdding]             = useState(false);
   const [detailHabit, setDetailHabit]   = useState<HabitWithStatus | null>(null);
+  const [showVoice, setShowVoice]       = useState(false);
 
   // Control habit Y-pressed tracking (local — lost on refresh, persists during session)
   const [yPressedIds, setYPressedIds]   = useState<Set<string>>(new Set());
@@ -154,6 +185,8 @@ export default function HabitsScreen() {
   }
 
   useEffect(() => { load(selectedDate).finally(() => setLoading(false)); }, [token, selectedDate]);
+  // Plans add, rename and archive habits from their own screens; reload when they do.
+  useEffect(() => planEvents.on(() => { load(selectedDate); }), [token, selectedDate]);
   useEffect(() => { setYPressedIds(new Set()); }, [selectedDate]);
 
   // Refresh whenever we come back to this screen — e.g. after joining a
@@ -168,6 +201,14 @@ export default function HabitsScreen() {
 
   // Long-press a habit → quick Edit / Delete menu (works for build + control rows).
   function handleHabitMenu(habit: HabitWithStatus) {
+    // A plan habit is edited and removed through its plan, which keeps its history honest.
+    if (habit.plan_id) {
+      Alert.alert(habit.name, 'This is part of your plan. Edit or remove it there.', [
+        { text: 'Open plan', onPress: () => router.push(`/plan/${habit.plan_id}` as any) },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
     Alert.alert(habit.name, 'What would you like to do?', [
       { text: 'Edit', onPress: () => setDetailHabit(habit) },
       { text: 'Delete', style: 'destructive', onPress: () => confirmDeleteHabit(habit) },
@@ -215,7 +256,10 @@ export default function HabitsScreen() {
     setHabitList(l => l.map(h => h.id === habit.id ? { ...h, done: nowDone, count: nowDone ? h.count : null } : h));
 
     try {
-      if (nowDone) await habits.complete(token, habit.name, habit.id, undefined, undefined, selectedDate);
+      if (nowDone) {
+        await habits.complete(token, habit.name, habit.id, undefined, undefined, selectedDate);
+        track('habit_logged', { kind: 'build', in_plan: !!habit.plan_id, today: isToday });
+      }
       else await habits.uncomplete(token, habit.name, selectedDate);
       // The gauge derives its score from habitList (updated optimistically above),
       // so there's nothing to refetch here — load() reconciles with the server.
@@ -339,6 +383,17 @@ export default function HabitsScreen() {
   const controlHabits = habitList.filter(h => h.category === 'control');
   const isControl     = activeTab === 'control';
   const visibleHabits = isControl ? controlHabits : buildHabits;
+  // Plan habits: their own section by default, or mixed in (with a tag) if the user chose that.
+  const openPlan = useOpenPlan();
+  // Voice ships in the build but is switched on remotely (PostHog flag 'voice-checkin'),
+  // so it can roll out gradually and be turned off without an app update.
+  // Development builds always show it, for testing.
+  const voiceFlag = useFeatureFlag('voice-checkin', false);
+  const voiceOn = (VOICE && (__DEV__ || voiceFlag)) || TYPED_VOICE_IN_EXPO_GO;
+  const plansMixed = usePlanHabitsMixed();
+  const planArt = artFor(openPlan?.goal_family);
+  const planVisible = visibleHabits.filter(h => !!h.plan_id);
+  const listed = plansMixed ? visibleHabits : visibleHabits.filter(h => !h.plan_id);
   const slotColor     = TIME_SLOTS.find(t => t.key === timeSlot)?.color ?? '#FFFFFF';
 
   const overallScore  = useMemo(() => computeOverall(habitList), [habitList]);
@@ -354,11 +409,17 @@ export default function HabitsScreen() {
   useEffect(() => {
     if (isToday && allTasksDone && justCompleted.current) {
       setCelebrateScore(overallScore || 100);
+      track('day_completed', { habits: habitList.length });
+      celebrateWin('day_completed');
     }
     justCompleted.current = false; // consume the flag every render
   }, [allTasksDone, isToday, overallScore]);
 
   const router = useRouter();
+
+  // Reminders follow today's habits: logging one cancels today's nudge, and an
+  // open streak turns tonight's into a streak alert. Only today's list counts.
+  const { resync: resyncReminders } = useReminderSync(habitList, isToday && !loading && !loadError);
 
   if (loading) return <LoadingScreen />;
 
@@ -412,6 +473,11 @@ export default function HabitsScreen() {
         <View style={s.momentumWrap}>
           <MomentumPill score={overallScore} theme={theme} />
         </View>
+
+        <BuddyNewsBanner theme={theme} />
+        <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
+
+        <PlanHomeCard theme={theme} plan={openPlan} />
 
         {/* ── The Mirror entry card ── */}
         <Pressable
@@ -488,10 +554,10 @@ export default function HabitsScreen() {
         {/* Stats row: X / Y DONE  |  +N SCORE */}
         <View style={s.statRow}>
           <Text style={[s.statLeft, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>
-            {visibleHabits.filter(h => h.done).length} / {visibleHabits.length} DONE
+            {listed.filter(h => h.done).length} / {listed.length} DONE
           </Text>
           <Text style={[s.statRight, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>
-            +{visibleHabits.filter(h => h.done).reduce((a, h) => a + (h.score || 1), 0)} SCORE
+            +{visibleHabits.filter(h => h.done && !h.plan_id).reduce((a, h) => a + (h.score || 1), 0)} SCORE
           </Text>
         </View>
 
@@ -501,14 +567,20 @@ export default function HabitsScreen() {
             message="Couldn't load your habits."
             onRetry={() => { setLoading(true); load(selectedDate).finally(() => setLoading(false)); }}
           />
-        ) : visibleHabits.length === 0 ? (
-          <View style={s.empty}>
-            <Text style={[s.emptyText, { color: theme.textSecondary, fontFamily: 'Inter_400Regular' }]}>
-              No {isControl ? 'control' : 'build'} habits yet.{'\n'}Tap + to add one.
-            </Text>
-          </View>
+        ) : listed.length === 0 && planVisible.length === 0 ? (
+          <EmptyArt
+            glyph={isControl ? 'shield' : 'target'}
+            color={theme.accent}
+            title={isControl ? 'No control habits yet' : 'No build habits yet'}
+            body={isControl
+              ? "Name one thing you're cutting out. Tap + to add it."
+              : "Pick one thing you'll do every day. Tap + to add it."}
+            textColor={theme.text}
+            subColor={theme.textSecondary}
+          />
         ) : (
-          visibleHabits.map(habit => (
+          <>
+            {listed.map(habit => (
             <HabitRow
               key={habit.id}
               habit={habit}
@@ -517,13 +589,49 @@ export default function HabitsScreen() {
               isControl={isControl}
               ySelected={isControl ? (habit.yFailed || yPressedIds.has(habit.id)) : false}
               fromChallenge={challengeNames.has(habit.name.trim().toLowerCase())}
+              planColor={habit.plan_id ? planArt.color : undefined}
               onToggle={isControl ? undefined : () => toggleHabit(habit)}
               onPressN={isControl ? () => handleControlN(habit) : undefined}
               onPressY={isControl ? () => handleControlY(habit) : undefined}
               onInfo={() => setDetailHabit(habit)}
               onLongPress={() => handleHabitMenu(habit)}
             />
-          ))
+            ))}
+            {!plansMixed && planVisible.length > 0 && (
+              <View style={[s.planSection, { borderColor: planArt.color + '55' }]}>
+                <Pressable
+                  onPress={() => openPlan && router.push(`/plan/${openPlan.id}` as any)}
+                  style={s.planSectionHead}
+                >
+                  <View style={[s.planDot, { backgroundColor: planArt.color }]} />
+                  <Text style={[s.planSectionTitle, { color: planArt.color }]} numberOfLines={1}>
+                    {(openPlan?.title ?? 'Your plan').toUpperCase()}
+                  </Text>
+                  <Text style={[s.planSectionCount, { color: theme.textTertiary }]}>
+                    {planVisible.filter(h => h.done).length}/{planVisible.length} TODAY
+                  </Text>
+                  <Ionicons name="chevron-forward" size={14} color={theme.textTertiary} />
+                </Pressable>
+                {planVisible.map(habit => (
+            <HabitRow
+              key={habit.id}
+              habit={habit}
+              theme={theme}
+              canToggle={isToday}
+              isControl={isControl}
+              ySelected={isControl ? (habit.yFailed || yPressedIds.has(habit.id)) : false}
+              fromChallenge={challengeNames.has(habit.name.trim().toLowerCase())}
+              planColor={habit.plan_id ? planArt.color : undefined}
+              onToggle={isControl ? undefined : () => toggleHabit(habit)}
+              onPressN={isControl ? () => handleControlN(habit) : undefined}
+              onPressY={isControl ? () => handleControlY(habit) : undefined}
+              onInfo={() => setDetailHabit(habit)}
+              onLongPress={() => handleHabitMenu(habit)}
+            />
+                ))}
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
       </DateSwipe>
@@ -544,16 +652,41 @@ export default function HabitsScreen() {
           a hardcoded #FFFFFF glyph, which in dark mode is a white plus on a cream
           disc. Lime is also the right call on its own terms: this is the screen's
           primary action, and accent is the token for exactly that. */}
-      <TouchableOpacity
-        style={[s.fab, { backgroundColor: theme.accent }]}
-        // Default the sheet to the tab being viewed. It used to always open on
-        // 'build', so adding from the Control tab silently filed the habit under
-        // Build unless you noticed the type picker.
-        onPress={() => { setNewType(activeTab); setShowAdd(true); }}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="add" size={28} color={theme.accentText} />
-      </TouchableOpacity>
+      <View style={s.fabRow} pointerEvents="box-none">
+        {/* Voice check-in: the coach asks, you answer out loud. Today only —
+            logging is disabled on past days everywhere else on this screen too. */}
+        {voiceOn && isToday && (
+          <TouchableOpacity
+            style={[s.fabMic, { backgroundColor: theme.card, borderColor: theme.accent + '66' }]}
+            onPress={() => setShowVoice(true)}
+            activeOpacity={0.85}
+            accessibilityLabel="Start a voice check-in"
+          >
+            <Ionicons name="mic" size={22} color={theme.accent} />
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          style={[s.fab, { backgroundColor: theme.accent }]}
+          // Default the sheet to the tab being viewed. It used to always open on
+          // 'build', so adding from the Control tab silently filed the habit under
+          // Build unless you noticed the type picker.
+          onPress={() => { setNewType(activeTab); setShowAdd(true); }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={28} color={theme.accentText} />
+        </TouchableOpacity>
+      </View>
+
+      {voiceOn && token && (
+        <VoiceChat
+          visible={showVoice}
+          token={token}
+          date={selectedDate}
+          theme={theme}
+          onClose={() => setShowVoice(false)}
+          onApplied={() => { justCompleted.current = true; load(selectedDate); }}
+        />
+      )}
 
       {/* Add Habit Modal */}
       <Modal visible={showAdd} animationType="slide" presentationStyle="pageSheet">
@@ -600,7 +733,12 @@ export default function HabitsScreen() {
                         onPress={() => { setNewName(p.name); setNewUnit(p.unit); }}
                         activeOpacity={0.7}
                       >
-                        <Text style={s.presetIcon}>{p.icon}</Text>
+                        <GlyphIcon
+                          name={PRESET_GLYPHS[p.name] ?? 'shield'}
+                          color="#E84A4A"
+                          size={15}
+                          inkColor={active ? theme.bg : theme.textSecondary}
+                        />
                         <Text style={[s.presetText, {
                           color: active ? theme.bg : theme.textSecondary,
                           fontFamily: 'Inter_700Bold',
@@ -1051,12 +1189,15 @@ function HabitDetailModal({ habit, token, theme, onClose, onChanged }: {
                 </View>
                 <View style={[hd.statSep, { backgroundColor: theme.border }]} />
                 <View style={hd.statCell}>
-                  <Text style={[hd.statVal, {
-                    color: habit.streak > 0 ? '#F59E0B' : theme.textMuted,
-                    fontFamily: 'SpaceGrotesk_700Bold',
-                  }]}>
-                    {habit.streak > 0 ? `🔥 ${habit.streak}` : '—'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {habit.streak > 0 && <GlyphIcon name="flame" color="#F59E0B" size={20} inkColor={theme.text} />}
+                    <Text style={[hd.statVal, {
+                      color: habit.streak > 0 ? '#F59E0B' : theme.textMuted,
+                      fontFamily: 'SpaceGrotesk_700Bold',
+                    }]}>
+                      {habit.streak > 0 ? habit.streak : '—'}
+                    </Text>
+                  </View>
                   <Text style={[hd.statLabel, { color: theme.textMuted, fontFamily: 'Inter_700Bold' }]}>
                     STREAK
                   </Text>
@@ -1185,8 +1326,8 @@ function HabitDetailModal({ habit, token, theme, onClose, onChanged }: {
 }
 
 const hd = StyleSheet.create({
-  backdrop:       { ...StyleSheet.absoluteFillObject },
-  centreWrap:     { ...StyleSheet.absoluteFillObject },
+  backdrop:       { ...StyleSheet.absoluteFill },
+  centreWrap:     { ...StyleSheet.absoluteFill },
   scrollContent:  { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card:           { width: '100%', borderRadius: 20, borderWidth: 1, padding: 20, gap: 16 },
   header:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
@@ -1299,9 +1440,11 @@ function MomentumPill({ score, theme }: { score: number; theme: any }) {
   );
 }
 
-function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress }: {
+function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress }: {
   habit: HabitWithStatus; theme: any; canToggle: boolean; isControl: boolean;
   fromChallenge?: boolean;
+  /** Set for plan habits: they don't count toward the score, so show a PLAN tag instead. */
+  planColor?: string;
   ySelected?: boolean;
   onToggle?: () => void;
   onPressY?: () => void;
@@ -1355,16 +1498,22 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected
           {habit.name.toUpperCase()}
         </Text>
         <View style={s.habitMetaRow}>
-          <Text style={[s.impactText, {
-            color: nActive ? '#22A664' : yActive ? '#E84A4A' : theme.textTertiary,
-            fontFamily: 'Inter_700Bold',
-          }]}>
-            {nActive ? `+${impact}% CONTROLLED` : yActive ? 'FAILED' : `+${impact}% ${isControl ? 'CONTROL' : 'DISCIPLINE'}`}
-          </Text>
+          {planColor ? (
+            <Text style={[s.impactText, { color: yActive ? '#E84A4A' : planColor, fontFamily: 'Inter_900Black' }]}>
+              {yActive ? 'SLIPPED' : nActive ? 'PLAN · CLEAN' : 'PLAN'}
+            </Text>
+          ) : (
+            <Text style={[s.impactText, {
+              color: nActive ? '#22A664' : yActive ? '#E84A4A' : theme.textTertiary,
+              fontFamily: 'Inter_700Bold',
+            }]}>
+              {nActive ? `+${impact}% CONTROLLED` : yActive ? 'FAILED' : `+${impact}% ${isControl ? 'CONTROL' : 'DISCIPLINE'}`}
+            </Text>
+          )}
           {/* Streak — hide when Y is active (failed = no streak credit) */}
           {habit.streak > 0 && !yActive && (
             <View style={s.streakBadge}>
-              <Text style={{ fontSize: 10 }}>🔥</Text>
+              <GlyphIcon name="flame" color="#F59E0B" size={12} inkColor={theme.textTertiary} />
               <Text style={[s.streakText, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>
                 {habit.streak}
               </Text>
@@ -1420,6 +1569,11 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, ySelected
 }
 
 const s = StyleSheet.create({
+  planSection:      { marginHorizontal: 8, marginTop: 10, borderWidth: 1, borderRadius: 22, paddingTop: 2, paddingBottom: 2 },
+  planSectionHead:  { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 22, paddingVertical: 10 },
+  planDot:          { width: 8, height: 8, borderRadius: 4 },
+  planSectionTitle: { flex: 1, fontFamily: 'Inter_900Black', fontSize: 10, letterSpacing: 2 },
+  planSectionCount: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },
   safe:     { flex: 1 },
 
   // Warm Coach top bar
@@ -1458,12 +1612,12 @@ const s = StyleSheet.create({
   statLeft:      { fontSize: 10, letterSpacing: 2 },
   statRight:     { fontSize: 10, letterSpacing: 2 },
 
-  fab:           { position: 'absolute', bottom: 20, alignSelf: 'center', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
+  fabRow:        { position: 'absolute', bottom: 20, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 },
+  fabMic:        { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 8 },
+  fab:           { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 12 },
   sectionTitle:  { fontSize: 9, letterSpacing: 3 },
   sectionCount:  { fontSize: 9 },
-  empty:         { alignItems: 'center', paddingVertical: 40 },
-  emptyText:     { fontSize: 13, textAlign: 'center', lineHeight: 20, opacity: 0.5 },
 
   // Habit card — Warm Coach style
   habitCard:     {
@@ -1486,7 +1640,6 @@ const s = StyleSheet.create({
   // Add-habit modal extras
   presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   presetChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 10 },
-  presetIcon: { fontSize: 13 },
   presetText: { fontSize: 9, letterSpacing: 1.5 },
   trackToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, borderWidth: 1, borderRadius: 10, marginTop: 4, marginBottom: 12 },
   trackCheckbox: { width: 18, height: 18, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },

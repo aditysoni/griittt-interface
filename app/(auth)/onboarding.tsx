@@ -7,6 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { storage } from '../../lib/storage';
+import { askPermission } from '../../lib/reminders';
+import { PasswordInput } from '../../components/PasswordInput';
+import { Spot } from '../../components/art/Spot';
+import type { GlyphName } from '../../components/art/glyphs';
 
 // ── Warm Coach design tokens ─────────────────────────────
 const W = {
@@ -88,16 +92,25 @@ function Shell({ step, total = 10, children, cta, ctaDisabled, onCta, onBack, da
   );
 }
 
-function Title({ eyebrow, title, sub, dark = false }: {
+function Title({ eyebrow, title, sub, dark = false, art }: {
   eyebrow?: string; title: string; sub?: string; dark?: boolean;
+  art?: { glyph: GlyphName; color: string };
 }) {
+  const eyebrowEl = eyebrow ? (
+    <Text style={[tt.eyebrow, { color: dark ? W.hype : W.ink3, fontFamily: 'Inter_700Bold' }, art && { marginBottom: 0 }]}>
+      {eyebrow}
+    </Text>
+  ) : null;
   return (
     <View style={{ marginBottom: 28 }}>
-      {eyebrow && (
-        <Text style={[tt.eyebrow, { color: dark ? W.hype : W.ink3, fontFamily: 'Inter_700Bold' }]}>
-          {eyebrow}
-        </Text>
-      )}
+      {/* Art sits beside the eyebrow, not above the title: it costs ~45px instead
+          of a full row, so list steps still show their first options on a small phone. */}
+      {art ? (
+        <View style={tt.artRow}>
+          <Spot glyph={art.glyph} color={art.color} size={68} />
+          {eyebrowEl}
+        </View>
+      ) : eyebrowEl}
       <Text style={[tt.title, { color: dark ? '#FFFFFF' : W.ink, fontFamily: 'SpaceGrotesk_700Bold' }]}>
         {title}
       </Text>
@@ -120,8 +133,11 @@ function S1_Welcome({ onNext, showSignIn, onSignIn }: {
     <View style={{ flex: 1, backgroundColor: W.dark }}>
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ flex: 1, paddingHorizontal: 26, paddingTop: 40 }}>
-          <View style={s1.circle1} />
-          <View style={s1.circle2} />
+          {/* Absolutely placed in the old decorative circles' slot, right of the
+              headline, so it never pushes the CTAs on short screens. */}
+          <View style={s1.art} pointerEvents="none">
+            <Spot glyph="peak" color={W.hype} size={112} />
+          </View>
           <View style={{ flex: 1 }} />
           <Text style={[s1.eyebrow, { fontFamily: 'Inter_700Bold' }]}>WELCOME TO GRITTT</Text>
           <Text style={[s1.headline, { fontFamily: 'SpaceGrotesk_700Bold' }]}>
@@ -149,15 +165,7 @@ function S1_Welcome({ onNext, showSignIn, onSignIn }: {
 }
 
 const s1 = StyleSheet.create({
-  circle1: {
-    position: 'absolute', top: 88, right: 26,
-    width: 90, height: 90, borderRadius: 45,
-    borderWidth: 1.5, borderColor: W.hype,
-  },
-  circle2: {
-    position: 'absolute', top: 130, right: 60,
-    width: 50, height: 50, borderRadius: 25, backgroundColor: W.hype,
-  },
+  art: { position: 'absolute', top: 80, right: 18 },
   eyebrow: { color: W.hype, fontSize: 12, letterSpacing: 2, marginBottom: 12 },
   headline: { color: '#FFFFFF', fontSize: 50, letterSpacing: -1.5, lineHeight: 52 },
   sub: { color: 'rgba(255,255,255,0.65)', fontSize: 16, marginTop: 20, lineHeight: 24, maxWidth: 300 },
@@ -338,7 +346,8 @@ function S_HabitPicker({
 
   return (
     <Shell step={step ?? 4} total={total} cta="CONTINUE" onCta={onNext} onBack={onBack}>
-      <Title eyebrow={eyebrow} title={title} sub={sub} />
+      <Title eyebrow={eyebrow} title={title} sub={sub}
+        art={isBuild ? { glyph: 'calendar', color: W.good } : { glyph: 'shield', color: W.bad }} />
       <View style={hp.list}>
         {opts.map(o => {
           const on = selected.includes(o.id);
@@ -385,7 +394,7 @@ function S_ChallengePicker({
 }) {
   return (
     <Shell step={step ?? 6} total={total} cta="CONTINUE" onCta={onNext} onBack={onBack}>
-      <Title eyebrow="GRIND · CHALLENGES" title="Take on a challenge?" sub="Pick anything you want to lock in for 30 days. Skip if none." />
+      <Title eyebrow="GRIND · CHALLENGES" art={{ glyph: 'trophy', color: W.warn }} title="Take on a challenge?" sub="Pick anything you want to lock in for 30 days. Skip if none." />
       <View style={cp.list}>
         {CHALLENGE_RECS.map(c => {
           const on = selected.includes(c.title);
@@ -493,7 +502,7 @@ function S6_Priority({ selected, onSelect, onNext, onBack, step, total }: {
 }) {
   return (
     <Shell step={step ?? 3} total={total} cta="CONTINUE" onCta={onNext} onBack={onBack}>
-      <Title eyebrow="YOUR FOCUS" title="What matters most right now?" sub="We'll surface this mode first on your dashboard. Change anytime." />
+      <Title eyebrow="YOUR FOCUS" art={{ glyph: 'target', color: W.hype }} title="What matters most right now?" sub="We'll surface this mode first on your dashboard. Change anytime." />
       <View style={{ gap: 10 }}>
         {MODES.map(m => {
           const on = selected === m.id;
@@ -526,7 +535,7 @@ const TIMES = [
   { id: 'morning', label: 'Morning',    emoji: '🌅', sub: '6–10 am' },
   { id: 'midday',  label: 'Midday',     emoji: '☀️',  sub: '11 am–2 pm' },
   { id: 'evening', label: 'Evening',    emoji: '🌆', sub: '5–8 pm' },
-  { id: 'bed',     label: 'Before bed', emoji: '🌙', sub: '9–11 pm' },
+  { id: 'before_bed', label: 'Before bed', emoji: '🌙', sub: '9–11 pm' },
 ];
 
 function S8_Time({ selected, onSelect, onNext, onBack, step, total }: {
@@ -660,6 +669,11 @@ function S10_Commit({
       </SafeAreaView>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={s10.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* Beside the short headline lines rather than above them: the account
+            form must stay on screen without scrolling. */}
+        <View style={s10.art} pointerEvents="none">
+          <Spot glyph={needsCredentials ? 'sparkle' : 'flame'} color={W.hype} size={96} />
+        </View>
         <Text style={[s10.eyebrow, { color: W.hype, fontFamily: 'Inter_700Bold' }]}>
           {needsCredentials ? 'LOCK IT IN' : 'SIGN THE PACT'}
         </Text>
@@ -691,7 +705,7 @@ function S10_Commit({
             </View>
             <View>
               <Text style={[s10.fieldLabel, { color: 'rgba(255,255,255,0.5)', fontFamily: 'Inter_700Bold' }]}>PASSWORD</Text>
-              <TextInput
+              <PasswordInput
                 style={[s10.input, { color: '#FFFFFF', fontFamily: 'Inter_500Medium' }]}
                 value={password}
                 onChangeText={onPassword}
@@ -699,7 +713,6 @@ function S10_Commit({
                 placeholderTextColor="rgba(255,255,255,0.3)"
                 autoCapitalize="none"
                 autoCorrect={false}
-                secureTextEntry
                 textContentType="newPassword"
               />
             </View>
@@ -759,6 +772,7 @@ const s10 = StyleSheet.create({
   fullBar: { flex: 1, height: 4, borderRadius: 2 },
   stepNum: { fontSize: 11 },
   body: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 24, gap: 0 },
+  art: { position: 'absolute', top: 34, right: 18 },
   eyebrow: { fontSize: 12, letterSpacing: 2, marginBottom: 12 },
   headline: { fontSize: 42, letterSpacing: -1.5, lineHeight: 44 },
   sub: { fontSize: 15, marginTop: 14, lineHeight: 22, maxWidth: 300 },
@@ -803,6 +817,7 @@ const ss = StyleSheet.create({
 
 const tt = StyleSheet.create({
   eyebrow: { fontSize: 11, letterSpacing: 2, marginBottom: 10 },
+  artRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   title: { fontSize: 34, letterSpacing: -1, lineHeight: 36, textTransform: 'uppercase' },
   sub: { fontSize: 15, marginTop: 12, lineHeight: 22 },
 });
@@ -913,6 +928,9 @@ export default function OnboardingScreen() {
         coachingTone: tone as 'soft' | 'bal' | 'hard',
         notificationsEnabled: true,
       }, freshToken);
+      // They've just picked a nudge time and been promised a daily nudge, so this
+      // is the moment the system prompt makes sense. Their answer doesn't block setup.
+      await askPermission().catch(() => false);
       // Bridge through the First Win screen so the user completes one habit and
       // sees their score/streak move before hitting the (otherwise empty) dashboard.
       router.replace('/first-win' as any);

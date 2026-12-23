@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Slot, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -25,6 +25,15 @@ import {
 import { AuthProvider, useAuth } from '../lib/auth';
 import { ThemeProvider, useTheme } from '../components/ThemeContext';
 import { BootAnimation } from '../components/BootAnimation';
+import { cancelAll as cancelReminders, onReminderTap } from '../lib/reminders';
+import { identify, screen, track } from '../lib/analytics';
+import { initMonitoring, setMonitoringUser } from '../lib/monitoring';
+import { markFirstSeen } from '../lib/review';
+import { checkInstallReferrer, setPendingInvite, takePendingInvite } from '../lib/invites';
+
+// Before anything renders: crash reporting and the first-seen date for review timing.
+initMonitoring();
+markFirstSeen();
 
 function InitialLayout() {
   const { user, isLoading } = useAuth();
@@ -33,10 +42,48 @@ function InitialLayout() {
   const segments = useSegments();
   const [introPlayed, setIntroPlayed] = useState(false);
 
+  // Analytics and crash reports are tied to the account id only (never name or email).
+  useEffect(() => {
+    if (isLoading) return;
+    if (user) { identify(user.id, { onboarded: !!user.onboardingDone }); setMonitoringUser(user.id); }
+    else setMonitoringUser(null);
+  }, [user?.id, user?.onboardingDone, isLoading]);
+
+  // One screen view per route change: which screens people actually use.
+  const pathname = usePathname();
+  useEffect(() => { if (pathname) screen(pathname); }, [pathname]);
+
+  // Signed out: drop this account's reminders so the next person on this phone
+  // doesn't get them. (Home schedules them again after the next sign-in.)
+  useEffect(() => {
+    if (!isLoading && !user) cancelReminders();
+  }, [user, isLoading]);
+
+  // Installed from an invite link? The Play Store hands the code over once.
+  useEffect(() => { checkInstallReferrer(); }, []);
+
+  // A waiting invite (from a link opened while signed out, or from the install) is
+  // shown as soon as the person is signed in and onboarded.
+  useEffect(() => {
+    if (isLoading || !introPlayed || !user?.onboardingDone || segments[0] === 'c') return;
+    takePendingInvite().then(code => { if (code) router.push(`/c/${code}` as any); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, introPlayed, user?.onboardingDone]);
+
+  // Tapping a reminder opens the home tab, where today's habits are.
+  useEffect(() => {
+    if (isLoading || !user?.onboardingDone) return;
+    return onReminderTap(() => { track('reminder_opened'); router.navigate('/(tabs)' as any); });
+  }, [isLoading, user?.onboardingDone]);
+
   useEffect(() => {
     if (isLoading) return;
     const inAuth = segments[0] === '(auth)';
     const onOnboarding = segments[1] === 'onboarding';
+
+    // An invite link opened before the person can accept it (signed out, or still
+    // onboarding): keep the code, and bring them back to it once they're in.
+    if (segments[0] === 'c' && (!user || !user.onboardingDone) && segments[1]) setPendingInvite(String(segments[1]));
 
     if (!user) {
       // Not logged in — land on the LOGIN screen. Returning users (the common
@@ -67,7 +114,10 @@ function InitialLayout() {
   return (
     <>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-      <Slot />
+      {/* A stack, not a Slot: pushed screens (exercises, workout, coach, plans…)
+          keep a history, so Back returns to the screen you came from instead of
+          dropping to the first tab. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }} />
     </>
   );
 }

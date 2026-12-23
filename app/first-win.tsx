@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../lib/auth';
 import { habits, tasks, today, type Task } from '../lib/api';
+import { track } from '../lib/analytics';
 
 const W = {
   bg: '#F5F1E8',
@@ -68,6 +69,13 @@ export default function FirstWinScreen() {
   const [score, setScore] = useState<number | null>(null);
 
   const enterApp = () => router.replace('/(tabs)');
+  // The launch focus: one thing the user wants to fix, turned into a plan. Home goes
+  // underneath first, so backing out of plan creation lands on the dashboard.
+  const startPlan = () => {
+    track('plan_intake_started', { source: 'first_win' });
+    router.replace('/(tabs)');
+    setTimeout(() => router.push('/plan/new' as any), 0);
+  };
 
   useEffect(() => {
     let active = true;
@@ -119,9 +127,12 @@ export default function FirstWinScreen() {
       <SafeAreaView style={s.center}>
         <Text style={s.kicker}>DAY 1</Text>
         <Text style={s.emptyTitle}>You're in.</Text>
-        <Text style={s.sub}>Add your first habit from the dashboard whenever you're ready.</Text>
-        <Pressable style={s.cta} onPress={enterApp}>
-          <Text style={s.ctaText}>ENTER GRITTT  →</Text>
+        <Text style={s.sub}>What's one thing you want to fix? Hair fall, sleep, skin, a habit you keep breaking — we'll turn it into 3 small daily actions.</Text>
+        <Pressable style={s.cta} onPress={startPlan}>
+          <Text style={s.ctaText}>BUILD MY PLAN  →</Text>
+        </Pressable>
+        <Pressable onPress={enterApp} hitSlop={10}>
+          <Text style={s.secondary}>Just take me in</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -180,8 +191,12 @@ export default function FirstWinScreen() {
             <Text style={s.streakText}>🔥 Streak started</Text>
             {score != null && <Text style={s.scoreText}>+{score} today</Text>}
           </View>
-          <Pressable style={s.cta} onPress={enterApp}>
-            <Text style={s.ctaText}>ENTER GRITTT  →</Text>
+          <Text style={s.nextQ}>Got one thing you really want to fix?</Text>
+          <Pressable style={s.cta} onPress={startPlan}>
+            <Text style={s.ctaText}>BUILD MY PLAN  →</Text>
+          </Pressable>
+          <Pressable onPress={enterApp} hitSlop={10}>
+            <Text style={s.secondary}>Enter Grittt</Text>
           </Pressable>
         </View>
       )}
@@ -190,6 +205,8 @@ export default function FirstWinScreen() {
 }
 
 const s = StyleSheet.create({
+  secondary: { fontSize: 14, color: W.ink2, fontFamily: 'Inter_600SemiBold', textAlign: 'center', paddingVertical: 12 },
+  nextQ: { fontSize: 14, color: W.ink, fontFamily: 'Inter_600SemiBold', textAlign: 'center', marginBottom: 8 },
   root: { flex: 1, backgroundColor: W.bg },
   center: { flex: 1, backgroundColor: W.bg, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 12 },
   topBar: {

@@ -13,9 +13,10 @@ Grittt: Discipline & Habits
 
 ## Short description (max 80 chars)
 ```
-Quit your vices and build discipline with simple daily streaks. Progress, not perfection.
+Quit your vices & build discipline with daily streaks. Progress, not perfection.
 ```
-*(⚠️ 89 chars — trim to ≤80. Suggested ≤80: "Quit your vices & build discipline with daily streaks. Progress, not perfection.")*
+*(79 chars. Was 89 and would have been rejected at submission — "and"→"&" and
+dropping "simple" bought the 10 characters without losing the hook or the tagline.)*
 
 ## Full description (max 4000 chars)
 ```

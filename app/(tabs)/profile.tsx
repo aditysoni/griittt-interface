@@ -4,6 +4,7 @@ import {
   Alert, Dimensions, FlatList, RefreshControl,
   ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import Svg, { Rect, Line, Text as SvgText } from 'react-native-svg';
@@ -14,10 +15,17 @@ import { HawkEyeModal } from '../../components/HawkEye';
 import { ErrorState } from '../../components/ErrorState';
 import { Gauge } from '../../components/Gauge';
 import { useTheme } from '../../components/ThemeContext';
+import { BadgeShelf, LevelInfo } from '../../components/badges/BadgeShelf';
+import { streakFromScores } from '../../components/badges/milestones';
+import { Avatar } from '../../components/avatar/Avatar';
+import { AvatarPicker } from '../../components/avatar/AvatarPicker';
 
 const SCREEN_W = Dimensions.get('window').width;
 const CARD_W   = SCREEN_W - 32;
 const CHART_W  = SCREEN_W - 64; // card margin 16+16 + card padding 16+16
+// How far back the streak is measured. The cards only show 7 days, but badges
+// need a real current/best streak — same range endpoint, wider window.
+const STREAK_WINDOW = 365;
 
 function shiftDate(base: string, days: number) {
   const d = new Date(base + 'T00:00:00'); d.setDate(d.getDate() + days);
@@ -63,7 +71,7 @@ function ScrollableChart({ allData, theme }: {
   allData: DayData[];
   theme: any;
 }) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [filter, setFilter] = useState<ChartFilter>('habits');
 
   const scores = allData.map(d =>
@@ -285,6 +293,7 @@ export default function ProfileScreen() {
   const DAYS = Array.from({ length: NUM_DAYS }, (_, i) => shiftDate(today(), i - (NUM_DAYS - 1)));
 
   const [cardData, setCardData]     = useState<DayData[]>([]);
+  const [picking, setPicking]       = useState(false); // profile picture sheet
   const [chartData, setChartData]   = useState<{ date: string; value: number }[]>([]);
   const [strengthId, setStrengthId] = useState<any>(null);
   const [fuelId, setFuelId]         = useState<any>(null);
@@ -293,6 +302,7 @@ export default function ProfileScreen() {
   const [loadError, setLoadError]   = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [hawkEye, setHawkEye]       = useState(false);
+  const [streakInfo, setStreakInfo] = useState({ current: 0, best: 0 });
 
   async function load() {
     if (!token) return;
@@ -302,7 +312,7 @@ export default function ProfileScreen() {
     // allSettled so one failure doesn't drop the rest — but if *every* call
     // fails we treat it as a connectivity error rather than "no data".
     const results = await Promise.allSettled([
-      habits.disciplineRange(token, from, to),
+      habits.disciplineRange(token, shiftDate(to, -(STREAK_WINDOW - 1)), to),
       fuel.history(token, from, to),
       strength.history(token, from, to),
       strength.identity(token),
@@ -337,6 +347,11 @@ export default function ProfileScreen() {
     setCardData(cards);
     setChartData(DAYS.map(d => ({ date: d, value: discByDate.get(d)?.overallScore ?? 0 })));
     setStrengthId(s); setFuelId(f); setShields(sh);
+    // Rows come back one per day, oldest first, ending today. Keep the last
+    // known streak if this fetch failed rather than flashing every badge locked.
+    if (results[0].status === 'fulfilled') {
+      setStreakInfo(streakFromScores(discRange.map(r => r.overallScore ?? 0)));
+    }
   }
 
   useEffect(() => {
@@ -361,13 +376,29 @@ export default function ProfileScreen() {
     ]);
   }
 
-  const strPct  = strengthId?.xpToNext ? 1 - strengthId.xpToNext / (strengthId.totalXP + strengthId.xpToNext) : 1;
-  const fuelPct = fuelId?.xpToNext     ? 1 - fuelId.xpToNext / (fuelId.totalXP + fuelId.xpToNext) : 1;
+  // Progress within the current level. Server levels are floor(sqrt(XP/100)),
+  // so level i starts at 100·i² and the next starts at totalXP + xpToNext.
+  const levelPct = (id: any) => {
+    if (!id?.xpToNext) return 1;
+    const start = 100 * id.levelIndex ** 2, end = id.totalXP + id.xpToNext;
+    return end > start ? Math.min(1, Math.max(0, (id.totalXP - start) / (end - start))) : 0;
+  };
+  const strPct  = levelPct(strengthId);
+  const fuelPct = levelPct(fuelId);
   const firstName = user?.name?.split(' ')[0]?.toUpperCase() ?? 'YOU';
+  const levels: LevelInfo[] = [
+    strengthId && { key: 'strength', domain: 'PHYSICAL', glyph: 'dumbbell', ...strengthId, pct: strPct },
+    fuelId     && { key: 'fuel',     domain: 'FOOD',     glyph: 'plate',    ...fuelId,     pct: fuelPct },
+  ].filter(Boolean) as LevelInfo[];
 
   return (
     <DarkBackground><SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
+        <TouchableOpacity onPress={() => setPicking(true)} activeOpacity={0.8}
+          accessibilityRole="button" accessibilityLabel="Change profile picture">
+          <Avatar url={user?.avatar_url} name={user?.name} size={46} />
+        </TouchableOpacity>
+        <AvatarPicker visible={picking} onClose={() => setPicking(false)} />
         <View style={{ flex: 1 }}>
           <Text style={[s.nameLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{firstName}</Text>
           <Text style={[s.modeEyebrow, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>Dashboard</Text>
@@ -393,7 +424,11 @@ export default function ProfileScreen() {
             onRetry={() => { setLoading(true); load().finally(() => setLoading(false)); }}
           />
         ) : (
-          cardData.length >= 2 && <DashSection cardData={cardData} theme={theme} onHawkEye={() => setHawkEye(true)} />
+          cardData.length >= 2 && (
+            <DashSection cardData={cardData} streak={streakInfo.current} theme={theme} onHawkEye={() => setHawkEye(true)}>
+              <BadgeShelf current={streakInfo.current} best={streakInfo.best} levels={levels} theme={theme} />
+            </DashSection>
+          )
         )}
         <HawkEyeModal visible={hawkEye} onClose={() => setHawkEye(false)} token={token!} />
 
@@ -441,7 +476,13 @@ function StatusPill({ tone, children, theme }: { tone: 'good'|'warn'|'bad'; chil
   );
 }
 
-function DashSection({ cardData, theme, onHawkEye }: { cardData: { date: string; discipline: number; food: number; physical: number }[]; theme: any; onHawkEye: () => void }) {
+function DashSection({ cardData, streak, theme, onHawkEye, children }: {
+  cardData: { date: string; discipline: number; food: number; physical: number }[];
+  streak: number;
+  theme: any;
+  onHawkEye: () => void;
+  children?: React.ReactNode;   // slot below Hawk Eye (badge shelf)
+}) {
   const [chartTab, setChartTab] = React.useState<'HABITS'|'FOOD'|'PHYS'>('HABITS');
 
   // The hero card highlights one day at a time. Default to today (last index)
@@ -464,14 +505,6 @@ function DashSection({ cardData, theme, onHawkEye }: { cardData: { date: string;
   const overall     = selectedDay.discipline;
   const avg7disc    = Math.round(cardData.reduce((a, d) => a + d.discipline, 0) / cardData.length);
   const GOOD = WC.good; const BAD = WC.bad;
-
-  const streak = (() => {
-    let n = 0;
-    for (let i = cardData.length - 2; i >= 0; i--) {
-      if (cardData[i].discipline > 0) n++; else break;
-    }
-    return n;
-  })();
 
   const statusTone: 'good'|'warn'|'bad' = overall >= 70 ? 'good' : overall >= 40 ? 'warn' : 'bad';
   const statusLabel = overall >= 70 ? 'BUILDING' : overall >= 40 ? 'WAVERING' : overall > 0 ? 'BELOW POTENTIAL' : 'UNLOGGED';
@@ -590,6 +623,8 @@ function DashSection({ cardData, theme, onHawkEye }: { cardData: { date: string;
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
       </TouchableOpacity>
+
+      {children}
 
       {/* ── 7-day chart card ── */}
       <View style={[dd.card, { backgroundColor: theme.card, borderColor: theme.border, marginTop: 12 }]}>

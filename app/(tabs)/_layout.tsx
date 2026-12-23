@@ -1,5 +1,6 @@
-import { Tabs } from 'expo-router';
-import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useEffect } from 'react';
+import { Tabs, router, type Href } from 'expo-router';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../components/ThemeContext';
 
@@ -11,11 +12,36 @@ const TABS = [
   { name: 'profile',    label: 'YOU',      icon: 'person-outline'    as const },
 ];
 
-function TabBar({ state, navigation }: any) {
+/** Long enough for the home tab's own requests to go first. */
+const PRELOAD_DELAY_MS = 1500;
+
+/** Route of each tab for prefetching; the (tabs) group isn't part of the URL. */
+const hrefOf = (name: string) => (name === 'index' ? '/' : `/${name}`) as Href;
+
+// Expo Router 58's tab bar gets `navigateToTab(routeKey)` and `insets` instead of
+// a React Navigation `navigation` object (which is now undefined here).
+function TabBar({ state, navigateToTab, insets }: any) {
   const { theme } = useTheme();
 
+  // Tabs mount on first visit, so each one used to start its requests only when
+  // tapped — a full spinner for one network round trip (~0.3-1s on a phone). Mount
+  // them in the background instead, so the data is already there on first tap.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const tab of TABS) {
+        if (tab.name === state.routes[state.index]?.name) continue;
+        try { router.prefetch(hrefOf(tab.name)); } catch { /* tab loads on tap as before */ }
+      }
+    }, PRELOAD_DELAY_MS);
+    return () => clearTimeout(t);
+    // Once per mount of the tab bar — not on every tab change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <View style={[tb.root, { backgroundColor: theme.bg, borderTopColor: theme.border }]}>
+    // Bottom padding follows the real safe area: the iPhone home bar, and the
+    // Android gesture bar now that edge-to-edge is mandatory. 14 is the floor.
+    <View style={[tb.root, { backgroundColor: theme.bg, borderTopColor: theme.border, paddingBottom: Math.max(insets?.bottom ?? 0, 14) }]}>
       {TABS.map((tab) => {
         const route = state.routes.find((r: any) => r.name === tab.name);
         if (!route) return null;
@@ -26,7 +52,7 @@ function TabBar({ state, navigation }: any) {
           <TouchableOpacity
             key={tab.name}
             style={tb.btn}
-            onPress={() => navigation.navigate(tab.name)}
+            onPress={() => { if (!focused) navigateToTab(route.key); }}
             activeOpacity={0.7}
           >
             {focused ? (
@@ -47,7 +73,6 @@ const tb = StyleSheet.create({
   root: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 14,
     paddingTop: 12,
     paddingHorizontal: 8,
     alignItems: 'center',
