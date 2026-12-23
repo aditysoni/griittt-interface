@@ -2,6 +2,8 @@
 // blinking. Drawn with SVG from a preset's parameters (see presets.ts) and
 // animated with Reanimated on the UI thread. Respects the system's Reduce Motion
 // setting; `animated={false}` keeps small copies in lists still.
+// Change `play` (e.g. a tap counter) to make the character do a short move:
+// wave, jump, flip or spin, cycling with each tap.
 
 import React, { useEffect, useId } from 'react';
 import { View } from 'react-native';
@@ -25,15 +27,50 @@ export function shade(hex: string, amount: number) {
 /** A stable small number per preset, so a grid of avatars doesn't move in step. */
 const offsetFor = (id: string) => [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 7;
 
+export const MOVES = ['wave', 'jump', 'flip', 'spin'] as const;
+export type Move = typeof MOVES[number];
+export const moveFor = (id: string, play: number) => MOVES[(play - 1 + offsetFor(id)) % MOVES.length];
+
 const INK = '#1E1A1A';
 const LIPS = '#5A2323';
 
-export function AnimatedAvatar({ preset, size, animated = true }: { preset: AvatarPreset; size: number; animated?: boolean }) {
+export function AnimatedAvatar({ preset, size, animated = true, play = 0 }: {
+  preset: AvatarPreset; size: number; animated?: boolean;
+  /** Bump to play a short move (wave, jump, flip, spin). 0 = none. */
+  play?: number;
+}) {
   const reduceMotion = useReducedMotion();
   const live = animated && !reduceMotion;
   const bob = useSharedValue(0);
   const blink = useSharedValue(1);
   const clipId = `head${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  // The one-off moves.
+  const jumpY = useSharedValue(0);
+  const squash = useSharedValue(1);
+  const flipX = useSharedValue(1);
+  const spin = useSharedValue(0);
+  const handY = useSharedValue(1);   // 1 = hidden below, 0 = raised
+  const handRot = useSharedValue(0);
+
+  useEffect(() => {
+    if (!play || reduceMotion) return;
+    const move = moveFor(preset.id, play);
+    const out = Easing.out(Easing.quad), inn = Easing.in(Easing.quad);
+    if (move === 'jump') {
+      squash.value = withSequence(withTiming(0.9, { duration: 90 }), withTiming(1.05, { duration: 140 }), withDelay(300, withTiming(0.92, { duration: 70 })), withTiming(1, { duration: 140 }));
+      jumpY.value = withSequence(withDelay(90, withTiming(-0.2, { duration: 260, easing: out })), withTiming(0, { duration: 240, easing: inn }),
+        withTiming(-0.05, { duration: 110, easing: out }), withTiming(0, { duration: 110, easing: inn }));
+    } else if (move === 'flip') {
+      flipX.value = withSequence(withTiming(-1, { duration: 260, easing: Easing.inOut(Easing.quad) }), withDelay(120, withTiming(1, { duration: 260, easing: Easing.inOut(Easing.quad) })));
+    } else if (move === 'spin') {
+      jumpY.value = withSequence(withTiming(-0.08, { duration: 300, easing: out }), withTiming(0, { duration: 300, easing: inn }));
+      spin.value = withSequence(withTiming(360, { duration: 600, easing: Easing.inOut(Easing.cubic) }), withTiming(0, { duration: 0 }));
+    } else {
+      handY.value = withSequence(withTiming(0, { duration: 200, easing: out }), withDelay(760, withTiming(1, { duration: 220, easing: inn })));
+      handRot.value = withSequence(withDelay(180, withTiming(-22, { duration: 140 })),
+        withTiming(22, { duration: 170 }), withTiming(-22, { duration: 170 }), withTiming(22, { duration: 170 }), withTiming(0, { duration: 150 }));
+    }
+  }, [play]);
 
   useEffect(() => {
     if (!live) { bob.value = 0; blink.value = 1; return; }
@@ -48,9 +85,14 @@ export function AnimatedAvatar({ preset, size, animated = true }: { preset: Avat
 
   const bodyStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: -size * 0.025 * bob.value },
-      { rotate: `${(bob.value - 0.5) * 4}deg` },
+      { translateY: -size * 0.025 * bob.value + size * jumpY.value + size * 0.5 * (1 - squash.value) },
+      { rotate: `${(bob.value - 0.5) * 4 + spin.value}deg` },
+      { scaleX: flipX.value * (2 - squash.value) },
+      { scaleY: squash.value },
     ],
+  }));
+  const handStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: size * 0.6 * handY.value }, { rotate: `${handRot.value}deg` }],
   }));
   const eyes = useAnimatedProps(() => ({ ry: 3.3 * blink.value }));
 
@@ -161,6 +203,16 @@ export function AnimatedAvatar({ preset, size, animated = true }: { preset: Avat
           {ex.has('earrings') && !hijab && <>
             <Circle cx={31} cy={53} r={1.6} fill="#F5C542" /><Circle cx={69} cy={53} r={1.6} fill="#F5C542" />
           </>}
+        </Svg>
+      </Animated.View>
+      {/* The waving hand: hidden below the circle until a wave. */}
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: size * 0.64, top: size * 0.4, width: size * 0.36, height: size * 0.6, transformOrigin: 'bottom center' }, handStyle]}>
+        <Svg width="100%" height="100%" viewBox="0 0 36 60">
+          <Path d="M11 60 L12 30 Q18 26 24 30 L25 60 Z" fill={p.topColor} />
+          <Rect x={13} y={18} width={10} height={14} rx={4} fill={p.skin} />
+          <Rect x={10} y={4} width={16} height={18} rx={7} fill={p.skin} />
+          <Rect x={5} y={10} width={7} height={11} rx={3.5} fill={p.skin} transform="rotate(-25 8 15)" />
+          <Path d="M14 6 L14 13 M18.5 5 L18.5 13 M23 6 L23 13" stroke={skinShadow} strokeWidth={1.2} strokeLinecap="round" />
         </Svg>
       </Animated.View>
     </View>

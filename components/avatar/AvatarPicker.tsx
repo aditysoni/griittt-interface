@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../lib/auth';
 import { users } from '../../lib/api';
 import { track } from '../../lib/analytics';
@@ -38,8 +39,16 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
   const { token, user, refreshUser } = useAuth();
   const [choice, setChoice] = useState<Choice | null>(null);
   const [busy, setBusy] = useState<'photo' | 'save' | null>(null);
+  // Taps per character: each tap plays that character's next move.
+  const [plays, setPlays] = useState<Record<string, number>>({});
 
-  useEffect(() => { if (visible) { setChoice(null); setBusy(null); } }, [visible]);
+  function selectPreset(id: string) {
+    setChoice({ kind: 'preset', id });
+    setPlays(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    Haptics.selectionAsync().catch(() => {});
+  }
+
+  useEffect(() => { if (visible) { setChoice(null); setBusy(null); setPlays({}); } }, [visible]);
 
   async function pickPhoto(source: 'camera' | 'library') {
     const perm = source === 'camera'
@@ -98,7 +107,7 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
             ) : choice?.kind === 'photo' ? (
               <Image source={{ uri: choice.uri }} style={st.previewBox} contentFit="cover" />
             ) : choice?.kind === 'preset' ? (
-              <Avatar url={`preset:${choice.id}`} size={120} />
+              <Avatar key={choice.id} url={`preset:${choice.id}`} size={120} play={plays[choice.id]} />
             ) : (
               <Avatar url={choice?.kind === 'none' ? null : current} name={user?.name} size={120} />
             )}
@@ -120,10 +129,10 @@ export function AvatarPicker({ visible, onClose }: { visible: boolean; onClose: 
             {AVATAR_PRESETS.map(p => {
               const on = selectedPreset === p.id;
               return (
-                <Pressable key={p.id} style={st.tile} onPress={() => setChoice({ kind: 'preset', id: p.id })}
+                <Pressable key={p.id} style={st.tile} onPress={() => selectPreset(p.id)}
                   accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${p.label} avatar`}>
                   <View style={[st.ring, { borderColor: on ? theme.accent : 'transparent' }]}>
-                    <AnimatedAvatar preset={p} size={62} />
+                    <AnimatedAvatar preset={p} size={62} play={plays[p.id]} />
                   </View>
                   <Text style={[st.tileLabel, { color: on ? theme.text : theme.textSecondary }]}>{p.label}</Text>
                 </Pressable>

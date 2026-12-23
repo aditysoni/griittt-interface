@@ -11,18 +11,20 @@ import { presetById } from './presets';
 
 const INITIAL_COLORS = ['#F0873A', '#22A664', '#0A84FF', '#8E5CD9', '#E84A4A', '#F5A524', '#2BB3C0'];
 
-export function Avatar({ url, name, size, animated = true }: {
+export function Avatar({ url, name, size, animated = true, play }: {
   url: string | null | undefined;
   name?: string | null;
   size: number;
   /** Off for small copies in lists. */
   animated?: boolean;
+  /** Bump to make an animated character do a short move. */
+  play?: number;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
 
   if (url?.startsWith('preset:')) {
     const preset = presetById(url.slice('preset:'.length));
-    if (preset) return <AnimatedAvatar preset={preset} size={size} animated={animated} />;
+    if (preset) return <AnimatedAvatar preset={preset} size={size} animated={animated} play={play} />;
   } else if (url && broken !== url) {
     return (
       <Image
