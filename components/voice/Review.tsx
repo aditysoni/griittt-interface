@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { habits, tasks, CONTROL_PRESETS, VoiceCreate, VoiceLog } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
 import { track } from '../../lib/analytics';
+import { FoodCard, FoodDraft, foodWorkoutJobs, WorkoutCard, WorkoutDraft } from './FoodWorkoutCards';
 
 // The review step: the ONLY place voice input writes anything.
 //
@@ -26,8 +27,12 @@ export const toLogDraft = (l: VoiceLog): LogDraft =>
 export const toCreateDraft = (c: VoiceCreate): CreateDraft =>
   ({ ...c, include: c.confidence >= LOW_CONFIDENCE });
 
-export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, token, date, theme, onBack, onApplied, onClose }: {
+export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, foods, workouts, setFoods, setWorkouts, token, date, theme, onBack, onApplied, onClose }: {
   logs: LogDraft[];
+  foods: FoodDraft[];
+  workouts: WorkoutDraft[];
+  setFoods: React.Dispatch<React.SetStateAction<FoodDraft[]>>;
+  setWorkouts: React.Dispatch<React.SetStateAction<WorkoutDraft[]>>;
   creates: CreateDraft[];
   unparsed: string[];
   setLogs: React.Dispatch<React.SetStateAction<LogDraft[]>>;
@@ -44,8 +49,9 @@ export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, toke
   const [applying, setApplying] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const selectedCount = logs.filter(l => l.include).length + creates.filter(c => c.include && c.name.trim()).length;
-  const empty = logs.length === 0 && creates.length === 0;
+  const selectedCount = logs.filter(l => l.include).length + creates.filter(c => c.include && c.name.trim()).length
+    + foods.filter(x => x.include).length + workouts.filter(x => x.include).length;
+  const empty = logs.length === 0 && creates.length === 0 && foods.length === 0 && workouts.length === 0;
 
   async function apply() {
     setApplying(true); setNotice(null);
@@ -75,15 +81,18 @@ export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, toke
         }),
       });
     }
+    jobs.push(...foodWorkoutJobs(token, date, foods, workouts));
     const results = await Promise.allSettled(jobs.map(j => j.run()));
     const failed = jobs.filter((_, i) => results[i].status === 'rejected').map(j => j.label);
-    track('voice_checkin_saved', { logs: logs.length, creates: creates.length });
+    track('voice_checkin_saved', { logs: logs.length, creates: creates.length, foods: foods.length, workouts: workouts.length });
     onApplied();
     setApplying(false);
     if (failed.length) {
       // Keep only what failed on screen so a retry doesn't double-create the rest.
       setLogs(ls => ls.filter(l => l.include && failed.includes(l.name)));
       setCreates(cs => cs.filter(c => c.include && failed.includes(c.name)));
+      setFoods(fs => fs.filter(x => x.include && failed.includes(x.name)));
+      setWorkouts(ws => ws.filter(x => x.include && failed.includes(x.activity)));
       setNotice(`Couldn't save: ${failed.join(', ')}. Try again.`);
       return;
     }
@@ -105,7 +114,19 @@ export function VoiceReview({ logs, creates, unparsed, setLogs, setCreates, toke
             onChange={patch => setLogs(ls => ls.map((x, j) => j === i ? { ...x, ...patch } : x))} />
         ))}
 
-        {creates.length > 0 && <Text style={[v.label, { color: theme.textSecondary, marginTop: logs.length ? 18 : 0 }]}>START TRACKING</Text>}
+        {foods.length > 0 && <Text style={[v.label, { color: theme.textSecondary, marginTop: logs.length ? 18 : 0 }]}>FOOD · ESTIMATES</Text>}
+        {foods.map((x, i) => (
+          <FoodCard key={`f${i}`} draft={x} theme={theme}
+            onChange={patch => setFoods(fs => fs.map((y, j) => j === i ? { ...y, ...patch } : y))} />
+        ))}
+
+        {workouts.length > 0 && <Text style={[v.label, { color: theme.textSecondary, marginTop: logs.length || foods.length ? 18 : 0 }]}>WORKOUT</Text>}
+        {workouts.map((x, i) => (
+          <WorkoutCard key={`w${i}`} draft={x} theme={theme}
+            onChange={patch => setWorkouts(ws => ws.map((y, j) => j === i ? { ...y, ...patch } : y))} />
+        ))}
+
+        {creates.length > 0 && <Text style={[v.label, { color: theme.textSecondary, marginTop: logs.length || foods.length || workouts.length ? 18 : 0 }]}>START TRACKING</Text>}
         {creates.map((c, i) => (
           <CreateCard key={i} draft={c} theme={theme}
             onChange={patch => setCreates(cs => cs.map((x, j) => j === i ? { ...x, ...patch } : x))} />

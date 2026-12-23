@@ -760,7 +760,27 @@ export type VoiceResult = { logs: VoiceLog[]; creates: VoiceCreate[]; unparsed: 
 
 // Voice check-in — mirrors server-griittt src/services/voiceAgent.ts
 export type VoiceChatMsg = { role: 'assistant' | 'user'; text: string };
+/** Food heard in a voice check-in — mirrors VoiceFood in server voiceAgent.ts. Estimates, not measurements. */
+export type VoiceFood = {
+  name: string; portion: string; mealTime: MealTime | null;
+  calories: number | null; protein: number | null; carbs: number | null; fat: number | null;
+};
+/** A workout heard in a voice check-in — mirrors VoiceWorkout in server voiceAgent.ts. */
+export type VoiceWorkout = {
+  category: 'strength' | 'cardio' | 'games';
+  activity: string;
+  activityKind: 'running' | 'walking' | 'cycling' | 'other' | null;
+  bodyPart: BodyPart | null;
+  durationMins: number | null;
+  distanceKm: number | null;
+  effort: 'easy' | 'good' | 'hard' | 'max' | null;
+  exercises: { name: string; sets: { reps: number; weight: number | null }[] }[];
+};
+
 export type VoiceTurnResult = VoiceResult & {
+  /** Absent from servers that predate food and exercise. */
+  foods?: VoiceFood[];
+  workouts?: VoiceWorkout[];
   /** What to say out loud next. */
   say: string;
   /** Conversation over → show the review screen. */
@@ -798,7 +818,9 @@ export const ai = {
   voiceTurn: (token: string, data: {
     date: string;
     messages: VoiceChatMsg[];
-    collected: { taskIds: string[]; createNames: string[]; pending: number };
+    collected: { taskIds: string[]; createNames: string[]; pending: number; foods?: number; workouts?: number };
+    /** What this build can save from the review screen; the coach only asks about what's listed. */
+    supports?: Array<'food_exercise'>;
     /** 'segments' → audioSegments, 'stream' → audioUrl, 'inline' → audio. Omit for the device voice only. */
     audio?: 'segments' | 'stream' | 'inline';
   }) =>

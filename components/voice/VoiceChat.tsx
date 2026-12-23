@@ -22,6 +22,7 @@ import { track } from '../../lib/analytics';
 import { COACH_WARM, CoachEmblem } from './CoachEmblem';
 import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
+import { FoodDraft, foodKey, mergeWorkout, toFoodDraft, WorkoutDraft, workoutKey } from './FoodWorkoutCards';
 import { KeyboardAvoider } from '../KeyboardAvoider';
 
 // The voice check-in: the app asks, you answer out loud, your day fills in.
@@ -82,6 +83,11 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const [logs, setLogs] = useState<LogDraft[]>([]);
   const [creates, setCreates] = useState<CreateDraft[]>([]);
   const [unparsed, setUnparsed] = useState<string[]>([]);
+  // Food and workouts heard along the way; refs mirror the counts for the next request.
+  const [foods, setFoods] = useState<FoodDraft[]>([]);
+  const [workouts, setWorkouts] = useState<WorkoutDraft[]>([]);
+  const foodCount = useRef(0);
+  const workoutCount = useRef(0);
 
   // Everything async callbacks read lives in refs — a speech engine's onDone fires
   // long after the render that scheduled it, and state captured then is stale.
@@ -118,7 +124,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   const scroll = useRef<ScrollViewInstance>(null);
 
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
-  const pending = logs.length + creates.length;
+  const pending = logs.length + creates.length + foods.length + workouts.length;
 
   function pushMessage(m: VoiceChatMsg) {
     messagesRef.current = [...messagesRef.current, m];
@@ -354,6 +360,22 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
       });
     }
     if (r.unparsed.length) setUnparsed(prev => [...new Set([...prev, ...r.unparsed])]);
+    if (r.foods?.length) {
+      setFoods(prev => {
+        const m = new Map(prev.map(x => [foodKey(x), x]));
+        r.foods!.forEach(f => m.set(foodKey(f), toFoodDraft(f)));
+        foodCount.current = m.size;
+        return [...m.values()];
+      });
+    }
+    if (r.workouts?.length) {
+      setWorkouts(prev => {
+        const m = new Map(prev.map(x => [workoutKey(x), x]));
+        r.workouts!.forEach(w => m.set(workoutKey(w), mergeWorkout(m.get(workoutKey(w)), w)));
+        workoutCount.current = m.size;
+        return [...m.values()];
+      });
+    }
   }
 
   async function requestTurn(s: number) {
@@ -365,8 +387,11 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
         collected: {
           taskIds: [...covered.current],
           createNames: [...createKeys.current.values()],
-          pending: logKeys.current.size + createKeys.current.size,
+          pending: logKeys.current.size + createKeys.current.size + foodCount.current + workoutCount.current,
+          foods: foodCount.current,
+          workouts: workoutCount.current,
         },
+        supports: ['food_exercise'],
         audio: AUDIO_MODE,
       });
       if (s !== session.current) return;
@@ -445,6 +470,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
     silences.current = 0; heard.current = false; lang.current = VOICE_LANG;
     naturalWorks.current = false;
     setLogs([]); setCreates([]); setUnparsed([]);
+    setFoods([]); setWorkouts([]); foodCount.current = 0; workoutCount.current = 0;
     setNotice(null); setCanRetry(false); setTyped(''); setTyping(false); setEnded(false);
   }
 
@@ -472,7 +498,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
   }, [visible]);
 
   function toReview(conversationOver: boolean) {
-    track('voice_checkin_reviewed', { finished: conversationOver, items: logs.length + creates.length, seconds: callSeconds });
+    track('voice_checkin_reviewed', { finished: conversationOver, items: pending, seconds: callSeconds });
     stopAudio();
     setEnded(conversationOver);
     setPhase('review');
@@ -480,7 +506,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
 
   function close() {
     // Closing before reaching review = an abandoned check-in, worth knowing about.
-    if (phaseRef.current !== 'review') track('voice_checkin_abandoned', { seconds: callSeconds, items: logs.length + creates.length });
+    if (phaseRef.current !== 'review') track('voice_checkin_abandoned', { seconds: callSeconds, items: pending });
     session.current++;
     stopAudio();
     reset();
@@ -556,6 +582,7 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
           <VoiceReview
             logs={logs} creates={creates} unparsed={unparsed}
             setLogs={setLogs} setCreates={setCreates}
+            foods={foods} workouts={workouts} setFoods={setFoods} setWorkouts={setWorkouts}
             token={token} date={date} theme={theme}
             onBack={ended ? undefined : () => { setNotice(null); setPhase('idle'); }}
             onApplied={onApplied}
