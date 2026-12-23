@@ -2,7 +2,7 @@
 // zooms out and fades away. Tap anywhere to skip.
 
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -50,11 +50,10 @@ export function AvatarCelebration({ preset, onDone }: { preset: AvatarPreset | n
   if (!preset) return null;
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={leave}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={leave} accessibilityRole="button" accessibilityLabel="Close">
+      <Pressable style={StyleSheet.absoluteFill} onPress={leave} accessibilityRole="button" accessibilityLabel={`${preset.label} saved as your picture. Close`}>
         <Animated.View style={[StyleSheet.absoluteFill, st.dim, backdrop]} />
         <Animated.View style={[st.center, figure]} pointerEvents="none">
           <AnimatedAvatar preset={preset} size={size} bare play={step} move={step ? SCRIPT[step - 1].move : undefined} />
-          <Text style={st.caption}>Say hi to {preset.label}!</Text>
         </Animated.View>
       </Pressable>
     </Modal>
@@ -64,5 +63,4 @@ export function AvatarCelebration({ preset, onDone }: { preset: AvatarPreset | n
 const st = StyleSheet.create({
   dim:     { backgroundColor: 'rgba(8,10,14,0.55)' },
   center:  { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  caption: { marginTop: 14, color: '#FFFFFF', fontFamily: 'Inter_900Black', fontSize: 20, letterSpacing: -0.3 },
 });
