@@ -12,6 +12,8 @@ import { useAuth } from '../lib/auth';
 import { askPermission, diagnoseReminders, openSystemSettings, permissionState, sendTestReminder } from '../lib/reminders';
 import { slotLabel } from '../lib/useReminders';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
+import { Avatar } from '../components/avatar/Avatar';
+import { AvatarPicker } from '../components/avatar/AvatarPicker';
 
 type Priority = 'disc' | 'fuel' | 'phys';
 type Nudge    = 'morning' | 'midday' | 'evening' | 'before_bed';
@@ -113,6 +115,7 @@ export default function EditProfileScreen() {
   const [notifs, setNotifs]     = useState<boolean>(user?.notificationsEnabled ?? true);
 
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // Two confirmations: this can't be undone and takes plans, chats and streaks with it.
@@ -201,6 +204,14 @@ export default function EditProfileScreen() {
           <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
 
+            {/* Profile picture: an animated character or their own photo */}
+            <TouchableOpacity style={st.avatarWrap} onPress={() => setPicking(true)} activeOpacity={0.8}
+              accessibilityRole="button" accessibilityLabel="Change profile picture">
+              <Avatar url={user?.avatar_url} name={user?.name} size={96} />
+              <Text style={[st.avatarLink, { color: theme.accent }]}>Change picture</Text>
+            </TouchableOpacity>
+            <AvatarPicker visible={picking} onClose={() => setPicking(false)} />
+
             <Text style={[st.section, { color: ink2 }]}>ABOUT YOU</Text>
             <Field label="Name" value={name} onChange={setName} theme={theme} placeholder="Your name" />
             <Field label="Age" value={age} onChange={setAge} theme={theme} keyboardType="number-pad" placeholder="—" />
@@ -275,6 +286,8 @@ export default function EditProfileScreen() {
 }
 
 const st = StyleSheet.create({
+  avatarWrap: { alignItems: 'center', marginTop: 4, marginBottom: 18 },
+  avatarLink: { fontFamily: 'Inter_700Bold', fontSize: 14, marginTop: 10 },
   testRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   testBtn: { flex: 1, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   testText: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },

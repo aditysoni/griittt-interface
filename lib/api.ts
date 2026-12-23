@@ -1,4 +1,10 @@
-const BASE_URL = `${process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001'}/api`;
+const API_ORIGIN = process.env.EXPO_PUBLIC_API_BASE ?? 'http://192.168.1.6:3001';
+const BASE_URL = `${API_ORIGIN}/api`;
+
+/** A server path ("/api/avatars/…") as a full URL; full URLs pass through. */
+export function absoluteUrl(pathOrUrl: string): string {
+  return pathOrUrl.startsWith('/') ? `${API_ORIGIN}${pathOrUrl}` : pathOrUrl;
+}
 /** For things that fetch from the API outside `request` — e.g. an audio player streaming a URL. */
 export const API_BASE = BASE_URL;
 
@@ -243,6 +249,10 @@ export const auth = {
 export const users = {
   me: (token: string) =>
     request<User>('/users/me', {}, token),
+
+  /** Profile picture: a built-in avatar id, a photo (base64 JPEG/PNG), or none. Returns the updated user. */
+  setAvatar: (token: string, body: { preset: string } | { photoBase64: string } | { remove: true }) =>
+    request<User>('/users/me/avatar', { method: 'PUT', body: JSON.stringify(body) }, token),
 
   /** Permanently deletes the account and everything in it (server cascades). */
   deleteMe: (token: string) =>

@@ -17,6 +17,8 @@ import { Gauge } from '../../components/Gauge';
 import { useTheme } from '../../components/ThemeContext';
 import { BadgeShelf, LevelInfo } from '../../components/badges/BadgeShelf';
 import { streakFromScores } from '../../components/badges/milestones';
+import { Avatar } from '../../components/avatar/Avatar';
+import { AvatarPicker } from '../../components/avatar/AvatarPicker';
 
 const SCREEN_W = Dimensions.get('window').width;
 const CARD_W   = SCREEN_W - 32;
@@ -291,6 +293,7 @@ export default function ProfileScreen() {
   const DAYS = Array.from({ length: NUM_DAYS }, (_, i) => shiftDate(today(), i - (NUM_DAYS - 1)));
 
   const [cardData, setCardData]     = useState<DayData[]>([]);
+  const [picking, setPicking]       = useState(false); // profile picture sheet
   const [chartData, setChartData]   = useState<{ date: string; value: number }[]>([]);
   const [strengthId, setStrengthId] = useState<any>(null);
   const [fuelId, setFuelId]         = useState<any>(null);
@@ -391,6 +394,11 @@ export default function ProfileScreen() {
   return (
     <DarkBackground><SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
+        <TouchableOpacity onPress={() => setPicking(true)} activeOpacity={0.8}
+          accessibilityRole="button" accessibilityLabel="Change profile picture">
+          <Avatar url={user?.avatar_url} name={user?.name} size={46} />
+        </TouchableOpacity>
+        <AvatarPicker visible={picking} onClose={() => setPicking(false)} />
         <View style={{ flex: 1 }}>
           <Text style={[s.nameLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{firstName}</Text>
           <Text style={[s.modeEyebrow, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>Dashboard</Text>
