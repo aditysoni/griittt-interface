@@ -20,7 +20,7 @@ import { ai, API_BASE, VoiceChatMsg, VoiceTurnResult } from '../../lib/api';
 import type { AppTheme } from '../ThemeContext';
 import { track } from '../../lib/analytics';
 import { COACH_WARM, CoachEmblem } from './CoachEmblem';
-import { CoachAudio, CoachClip, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
+import { CoachAudio, CoachClip, isVoiceAvailable, loadCoachAudio, recognition, tts, VOICE_LANG } from './speech';
 import { CreateDraft, LogDraft, toCreateDraft, toLogDraft, VoiceReview } from './Review';
 import { FoodDraft, foodKey, mergeWorkout, toFoodDraft, WorkoutDraft, workoutKey } from './FoodWorkoutCards';
 import { KeyboardAvoider } from '../KeyboardAvoider';
@@ -489,7 +489,9 @@ export function VoiceChat({ visible, token, date, theme, onClose, onApplied }: {
       } catch { micOk.current = false; }
       if (s !== session.current) return;
       if (!micOk.current) {
-        setNotice('Microphone is off for Grittt. Type your answers instead.');
+        setNotice(isVoiceAvailable()
+          ? 'Microphone is off for Grittt. Type your answers instead.'
+          : 'Speaking needs the installed app. Type your answers here.');
         setTyping(true);
       }
       requestTurn(s); // empty conversation → the opening line

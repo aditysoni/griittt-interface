@@ -49,9 +49,13 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
 import { VoiceChat } from '../../components/voice/VoiceChat';
 import { isVoiceAvailable } from '../../components/voice/speech';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 // Evaluated once: false in every build without GRITTT_VOICE=1 (see app.config.js).
 const VOICE = isVoiceAvailable();
+// Expo Go has no speech recognizer, but the check-in still works typed — the coach
+// talks, you type. Lets the conversation be tested on an iPhone without a dev build.
+const TYPED_VOICE_IN_EXPO_GO = __DEV__ && Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 type HabitType = 'build' | 'control';
 type TimeSlot  = 'morning' | 'afternoon' | 'evening' | 'night' | 'allday';
@@ -385,7 +389,7 @@ export default function HabitsScreen() {
   // so it can roll out gradually and be turned off without an app update.
   // Development builds always show it, for testing.
   const voiceFlag = useFeatureFlag('voice-checkin', false);
-  const voiceOn = VOICE && (__DEV__ || voiceFlag);
+  const voiceOn = (VOICE && (__DEV__ || voiceFlag)) || TYPED_VOICE_IN_EXPO_GO;
   const plansMixed = usePlanHabitsMixed();
   const planArt = artFor(openPlan?.goal_family);
   const planVisible = visibleHabits.filter(h => !!h.plan_id);
