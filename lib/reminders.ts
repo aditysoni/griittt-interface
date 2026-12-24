@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { lineFor, SCHEDULE_DAYS, streakLine, Tone } from './reminderCopy';
 import { track } from './analytics';
+import { habitReminderLine, type ClockTime } from './habitReminders';
 
 /**
  * Daily reminders, scheduled on the phone.
@@ -33,6 +34,13 @@ const STREAK_ALERT = { h: 21, m: 0 };
 const CHANNEL_DAILY = 'daily-reminder-v3';
 const CHANNEL_STREAK = 'streak-alerts-v3';
 const OLD_CHANNELS = ['daily-reminder', 'streak-alerts', 'daily-reminder-v2', 'streak-alerts-v2'];
+const CHANNEL_HABIT = 'habit-reminders-v1';
+/** Notifications with a "Mark done" button. */
+const CATEGORY_HABIT = 'grittt-habit';
+/** Days ahead each habit reminder is scheduled; reopening the app tops it up. */
+const HABIT_DAYS_AHEAD = 3;
+/** iOS keeps at most 64 pending; leave room for the daily set. */
+const MAX_HABIT_NOTIFS = 52;
 
 // expo-notifications throws at import on builds made before it was added, so it
 // is loaded only once its native side is known to be there. On such builds every
@@ -62,6 +70,10 @@ async function configure(n: NotificationsModule) {
       return { shouldShowBanner: test, shouldShowList: test, shouldPlaySound: test, shouldSetBadge: false };
     },
   });
+  // "Mark done" opens the app and ticks the habit (see onReminderTap).
+  await n.setNotificationCategoryAsync(CATEGORY_HABIT, [
+    { identifier: 'done', buttonTitle: 'Mark done ✓', options: { opensAppToForeground: true } },
+  ]).catch(() => {});
   if (Platform.OS === 'android') {
     // Two channels so people can mute one kind in system settings and keep the other.
     // HIGH = sound + a heads-up banner. At DEFAULT, several Android skins (MIUI,
@@ -85,6 +97,11 @@ async function configure(n: NotificationsModule) {
       ...common,
       name: 'Streak alerts',
       description: 'An evening heads-up when a streak would break at midnight.',
+    });
+    await n.setNotificationChannelAsync(CHANNEL_HABIT, {
+      ...common,
+      name: 'Habit reminders',
+      description: 'The times you set on individual habits, skipped once that habit is done.',
     });
     // Drop the first-version channels so settings don't list them twice.
     for (const id of OLD_CHANNELS) await n.deleteNotificationChannelAsync(id).catch(() => {});
@@ -138,7 +155,16 @@ export type ReminderState = {
   /** Any habit logged today (done, or a control habit marked either way). */
   loggedToday: boolean;
   /** The build habit with the longest streak that is still open today, if any. */
-  atRisk: { habit: string; streak: number } | null;
+  atRisk: { id: string; habit: string; streak: number } | null;
+  /** Habits with their own reminder time. */
+  habitReminders: {
+    id: string; name: string; time: ClockTime;
+    /** 0 = Monday … 6 = Sunday; empty or null = every day. */
+    days: number[] | null;
+    doneToday: boolean; streak: number;
+    /** Build habits without a count can be ticked from the notification. */
+    canMarkDone: boolean;
+  }[];
 };
 
 const at = (base: Date, dayAhead: number, t: { h: number; m: number }) => {
@@ -176,7 +202,7 @@ export async function syncReminders(s: ReminderState) {
       const line = late ? streakLine(tone, streakToday!.habit, streakToday!.streak) : lineFor(dayAhead, when, tone, first);
       await n.scheduleNotificationAsync({
         identifier: `grittt-day-${dayAhead}`,
-        content: { title: line.title, body: line.body, sound: true, data: { url: '/' } },
+        content: { title: line.title, body: line.body, sound: true, data: { url: '/', focus: late ? streakToday!.id : undefined } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: when, channelId: late ? CHANNEL_STREAK : CHANNEL_DAILY },
       });
     }
@@ -188,10 +214,36 @@ export async function syncReminders(s: ReminderState) {
         const line = streakLine(tone, streakToday.habit, streakToday.streak);
         await n.scheduleNotificationAsync({
           identifier: 'grittt-streak',
-          content: { title: line.title, body: line.body, sound: true, data: { url: '/' } },
+          content: { title: line.title, body: line.body, sound: true, data: { url: '/', focus: streakToday.id } },
           trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: when, channelId: CHANNEL_STREAK },
         });
       }
+    }
+
+    // Each habit's own reminder, on the days it's due, from today on.
+    const slots: { when: Date; r: ReminderState['habitReminders'][number]; dayAhead: number }[] = [];
+    for (const r of s.habitReminders) {
+      for (let dayAhead = 0; dayAhead < HABIT_DAYS_AHEAD; dayAhead++) {
+        const when = at(now, dayAhead, r.time);
+        if (when <= now) continue;
+        if (dayAhead === 0 && r.doneToday) continue;
+        const weekday = (when.getDay() + 6) % 7;
+        if (r.days?.length && !r.days.includes(weekday)) continue;
+        slots.push({ when, r, dayAhead });
+      }
+    }
+    slots.sort((a, b) => +a.when - +b.when);
+    for (const { when, r, dayAhead } of slots.slice(0, MAX_HABIT_NOTIFS)) {
+      const line = habitReminderLine(tone, r.name, dayAhead === 0 ? r.streak : 0);
+      await n.scheduleNotificationAsync({
+        identifier: `grittt-habit-${r.id}-${dayAhead}`,
+        content: {
+          title: line.title, body: line.body, sound: true,
+          categoryIdentifier: r.canMarkDone ? CATEGORY_HABIT : undefined,
+          data: { url: '/', focus: r.id, habitName: r.name },
+        },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: when, channelId: CHANNEL_HABIT },
+      });
     }
   } catch (err: any) {
     console.warn('reminders: could not schedule', err?.message);
@@ -202,12 +254,21 @@ export async function syncReminders(s: ReminderState) {
  * Calls `onOpen` when the user taps a reminder — including the tap that launched
  * the app from closed. Returns an unsubscribe function.
  */
-export function onReminderTap(onOpen: (url: string) => void): () => void {
+export type ReminderTap = {
+  url: string;
+  /** The habit to show (and highlight) when the app opens. */
+  focus?: string;
+  /** True when they pressed "Mark done" rather than the notification itself. */
+  markDone: boolean;
+};
+
+export function onReminderTap(onOpen: (tap: ReminderTap) => void): () => void {
   const n = N();
   if (!n) return () => {};
-  const handle = (r: { notification: { request: { content: { data?: any } } } } | null) => {
-    const url = r?.notification.request.content.data?.url;
-    if (typeof url === 'string') onOpen(url);
+  const handle = (r: { actionIdentifier?: string; notification: { request: { content: { data?: any } } } } | null) => {
+    const data = r?.notification.request.content.data;
+    if (typeof data?.url !== 'string') return;
+    onOpen({ url: data.url, focus: typeof data.focus === 'string' ? data.focus : undefined, markDone: r?.actionIdentifier === 'done' });
   };
   n.getLastNotificationResponseAsync().then(r => { handle(r); n.clearLastNotificationResponseAsync?.().catch(() => {}); }).catch(() => {});
   const sub = n.addNotificationResponseReceivedListener(handle);

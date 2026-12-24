@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from './auth';
 import { NudgeSlot, ReminderState, SLOT_TIME, syncReminders } from './reminders';
+import { useHabitReminders } from './habitReminders';
 import type { Tone } from './reminderCopy';
 
 type HabitLike = {
+  id: string;
   name: string;
+  track_count?: boolean;
   category: string | null;
   days: number[] | null;
   done: boolean;
@@ -24,6 +27,7 @@ const todayIndex = () => (new Date().getDay() + 6) % 7;
 export function useReminderSync(habits: HabitLike[], ready: boolean) {
   const { user } = useAuth();
   const [tick, setTick] = useState(0);
+  const timed = useHabitReminders();
 
   // Coming back to the app may mean a new day, or a permission granted in settings.
   useEffect(() => {
@@ -43,9 +47,14 @@ export function useReminderSync(habits: HabitLike[], ready: boolean) {
       tone: (user.coachingTone as Tone | null) ?? null,
       name: user.name ?? null,
       loggedToday: habits.some(h => h.done || h.yFailed),
-      atRisk: best ? { habit: best.name, streak: best.streak } : null,
+      atRisk: best ? { id: best.id, habit: best.name, streak: best.streak } : null,
+      habitReminders: habits.filter(h => timed[h.id]).map(h => ({
+        id: h.id, name: h.name, time: timed[h.id], days: h.days,
+        doneToday: h.done || h.yFailed, streak: h.streak,
+        canMarkDone: h.category !== 'control' && !h.track_count,
+      })),
     };
-  }, [user, habits]);
+  }, [user, habits, timed]);
 
   const key = state ? JSON.stringify(state) : '';
   useEffect(() => {

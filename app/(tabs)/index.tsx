@@ -19,6 +19,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/auth';
 import { useReminderSync } from '../../lib/useReminders';
 import { ReminderPrompt } from '../../components/ReminderPrompt';
+import { HabitReminderSheet } from '../../components/reminders/HabitReminderSheet';
+import { clockLabel, useHabitReminders } from '../../lib/habitReminders';
 import { BuddyNewsBanner } from '../../components/challenges/BuddyNewsBanner';
 import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
 import { useOpenPlan } from '../../components/plans/useOpenPlan';
@@ -45,7 +47,7 @@ const PRESET_GLYPHS: Record<string, GlyphName> = {
   'Instagram / Reels': 'phone', 'Gambling': 'chart', 'Junk Food': 'burger',
   'Social Media': 'phone', 'Caffeine': 'bolt',
 };
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { DayCompleteCelebration } from '../../components/DayCompleteCelebration';
 import { VoiceChat } from '../../components/voice/VoiceChat';
 import { isVoiceAvailable } from '../../components/voice/speech';
@@ -133,6 +135,12 @@ export default function HabitsScreen() {
   const [newDays, setNewDays]           = useState<number[]>([0,1,2,3,4,5,6]);
   const [adding, setAdding]             = useState(false);
   const [detailHabit, setDetailHabit]   = useState<HabitWithStatus | null>(null);
+  const [reminderHabit, setReminderHabit] = useState<HabitWithStatus | null>(null);
+  const habitTimes = useHabitReminders();
+  // A habit reminder opens Home with ?focus=<habit id> (and &markDone=1 from its button).
+  const reminderParams = useLocalSearchParams<{ focus?: string; markDone?: string; at?: string }>();
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const handledReminder = useRef<string | null>(null);
   const [showVoice, setShowVoice]       = useState(false);
 
   // Control habit Y-pressed tracking (local — lost on refresh, persists during session)
@@ -201,15 +209,19 @@ export default function HabitsScreen() {
 
   // Long-press a habit → quick Edit / Delete menu (works for build + control rows).
   function handleHabitMenu(habit: HabitWithStatus) {
+    const t = habitTimes[habit.id];
+    const reminderItem = { text: t ? `Reminder · ${clockLabel(t)}` : 'Set a reminder', onPress: () => setReminderHabit(habit) };
     // A plan habit is edited and removed through its plan, which keeps its history honest.
     if (habit.plan_id) {
       Alert.alert(habit.name, 'This is part of your plan. Edit or remove it there.', [
+        reminderItem,
         { text: 'Open plan', onPress: () => router.push(`/plan/${habit.plan_id}` as any) },
         { text: 'Cancel', style: 'cancel' },
       ]);
       return;
     }
     Alert.alert(habit.name, 'What would you like to do?', [
+      reminderItem,
       { text: 'Edit', onPress: () => setDetailHabit(habit) },
       { text: 'Delete', style: 'destructive', onPress: () => confirmDeleteHabit(habit) },
       { text: 'Cancel', style: 'cancel' },
@@ -421,6 +433,26 @@ export default function HabitsScreen() {
   // open streak turns tonight's into a streak alert. Only today's list counts.
   const { resync: resyncReminders } = useReminderSync(habitList, isToday && !loading && !loadError);
 
+  // Opened from a habit reminder: show that habit, glow it, and tick it if they
+  // pressed "Mark done". Each tap is handled once (keyed by its timestamp).
+  useEffect(() => {
+    const id = reminderParams.focus;
+    const key = `${id}:${reminderParams.at}`;
+    if (!id || loading || !isToday || handledReminder.current === key) return;
+    const habit = habitList.find(h => h.id === id);
+    if (!habit) return;
+    handledReminder.current = key;
+    const tab: HabitType = habit.category === 'control' ? 'control' : 'build';
+    if (tab !== activeTab) switchTab(tab);
+    setHighlightId(id);
+    const t = setTimeout(() => setHighlightId(null), 2800);
+    if (reminderParams.markDone === '1' && !habit.done && habit.category !== 'control' && !habit.track_count) {
+      toggleHabit(habit);
+    }
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reminderParams.focus, reminderParams.at, loading, isToday, habitList.length]);
+
   if (loading) return <LoadingScreen />;
 
   return (
@@ -595,6 +627,8 @@ export default function HabitsScreen() {
               onPressY={isControl ? () => handleControlY(habit) : undefined}
               onInfo={() => setDetailHabit(habit)}
               onLongPress={() => handleHabitMenu(habit)}
+              reminderLabel={habitTimes[habit.id] ? clockLabel(habitTimes[habit.id]) : undefined}
+              highlight={highlightId === habit.id}
             />
             ))}
             {!plansMixed && planVisible.length > 0 && (
@@ -627,6 +661,8 @@ export default function HabitsScreen() {
               onPressY={isControl ? () => handleControlY(habit) : undefined}
               onInfo={() => setDetailHabit(habit)}
               onLongPress={() => handleHabitMenu(habit)}
+              reminderLabel={habitTimes[habit.id] ? clockLabel(habitTimes[habit.id]) : undefined}
+              highlight={highlightId === habit.id}
             />
                 ))}
               </View>
@@ -635,6 +671,8 @@ export default function HabitsScreen() {
         )}
       </ScrollView>
       </DateSwipe>
+
+      <HabitReminderSheet habit={reminderHabit} theme={theme} onClose={() => setReminderHabit(null)} onSaved={resyncReminders} />
 
       {/* Habit Detail Modal */}
       {detailHabit && (
@@ -1440,7 +1478,7 @@ function MomentumPill({ score, theme }: { score: number; theme: any }) {
   );
 }
 
-function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress }: {
+function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor, ySelected, onToggle, onPressY, onPressN, onInfo, onLongPress, reminderLabel, highlight }: {
   habit: HabitWithStatus; theme: any; canToggle: boolean; isControl: boolean;
   fromChallenge?: boolean;
   /** Set for plan habits: they don't count toward the score, so show a PLAN tag instead. */
@@ -1451,8 +1489,23 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor
   onPressN?: () => void;
   onInfo: () => void;
   onLongPress?: () => void;
+  /** "6:00 PM" when the habit has its own reminder. */
+  reminderLabel?: string;
+  /** Glow briefly: just opened from this habit's reminder. */
+  highlight?: boolean;
 }) {
   const impact = habit.score || 1;
+  const glow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!highlight) return;
+    glow.setValue(0);
+    Animated.sequence([
+      Animated.timing(glow, { toValue: 1, duration: 220, useNativeDriver: false }),
+      Animated.timing(glow, { toValue: 0.35, duration: 380, useNativeDriver: false }),
+      Animated.timing(glow, { toValue: 1, duration: 380, useNativeDriver: false }),
+      Animated.timing(glow, { toValue: 0, duration: 1400, useNativeDriver: false }),
+    ]).start();
+  }, [highlight]);
   const accentColor = theme.isDark ? '#B8F23A' : '#16A34A';
 
   const yActive = isControl && !habit.done && ySelected;
@@ -1477,6 +1530,9 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor
       delayLongPress={300}
       activeOpacity={(!isControl && canToggle) ? 0.75 : 1}
     >
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+        borderRadius: 17, borderWidth: 2, borderColor: '#E9B949', backgroundColor: 'rgba(233,185,73,0.10)', opacity: glow,
+      }]} />
       {/* Build habit: lime checkbox on left */}
       {!isControl && (
         <View style={[s.habitCheck, {
@@ -1517,6 +1573,12 @@ function HabitRow({ habit, theme, canToggle, isControl, fromChallenge, planColor
               <Text style={[s.streakText, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>
                 {habit.streak}
               </Text>
+            </View>
+          )}
+          {!!reminderLabel && (
+            <View style={s.streakBadge} accessibilityLabel={`Reminder at ${reminderLabel}`}>
+              <Ionicons name="notifications-outline" size={11} color={theme.textTertiary} />
+              <Text style={[s.streakText, { color: theme.textTertiary, fontFamily: 'Inter_700Bold' }]}>{reminderLabel}</Text>
             </View>
           )}
           {/* Count badge — show for Y (red) and N (green), hide when neither selected */}

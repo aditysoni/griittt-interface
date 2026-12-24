@@ -70,10 +70,17 @@ function InitialLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, introPlayed, user?.onboardingDone]);
 
-  // Tapping a reminder opens the home tab, where today's habits are.
+  // Tapping a reminder opens Home on today's habits; a habit reminder highlights
+  // that habit, and its "Mark done" button ticks it.
   useEffect(() => {
     if (isLoading || !user?.onboardingDone) return;
-    return onReminderTap(() => { track('reminder_opened'); router.navigate('/(tabs)' as any); });
+    return onReminderTap(tap => {
+      track('reminder_opened', { habit: !!tap.focus, mark_done: tap.markDone });
+      router.navigate({
+        pathname: '/(tabs)',
+        params: tap.focus ? { focus: tap.focus, markDone: tap.markDone ? '1' : '0', at: String(Date.now()) } : {},
+      } as any);
+    });
   }, [isLoading, user?.onboardingDone]);
 
   useEffect(() => {
