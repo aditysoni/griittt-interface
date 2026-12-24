@@ -19,6 +19,7 @@ import { BadgeShelf, LevelInfo } from '../../components/badges/BadgeShelf';
 import { streakFromScores } from '../../components/badges/milestones';
 import { Avatar } from '../../components/avatar/Avatar';
 import { AvatarPicker } from '../../components/avatar/AvatarPicker';
+import { TIERS } from '../../components/art/glyphs';
 
 const SCREEN_W = Dimensions.get('window').width;
 const CARD_W   = SCREEN_W - 32;
@@ -403,8 +404,8 @@ export default function ProfileScreen() {
           <Text style={[s.nameLabel, { color: theme.text, fontFamily: 'Inter_900Black' }]}>{firstName}</Text>
           <Text style={[s.modeEyebrow, { color: theme.textSecondary, fontFamily: 'Inter_700Bold' }]}>Dashboard</Text>
         </View>
-        <TouchableOpacity style={[s.topIcon, { borderColor: '#34C759' }]} onPress={() => router.push('/(tabs)/ai')}>
-          <Ionicons name="sparkles" size={15} color="#34C759" />
+        <TouchableOpacity style={[s.topIcon, { borderColor: theme.border }]} onPress={() => router.push('/(tabs)/ai')} accessibilityLabel="Coach">
+          <Ionicons name="sparkles" size={15} color={TIERS.gold} />
         </TouchableOpacity>
         <TouchableOpacity style={[s.topIcon, { borderColor: theme.border }]} onPress={() => router.push('/edit-profile')}>
           <Ionicons name="create-outline" size={15} color={theme.textSecondary} />
