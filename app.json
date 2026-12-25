@@ -103,7 +103,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Grittt reads your workouts and steps so runs and walks from your watch or other apps count toward your goals automatically.",
-          "NSHealthUpdateUsageDescription": false
+          "NSHealthUpdateUsageDescription": "Grittt only reads from Apple Health. It never writes or changes your Health data."
         }
       ],
       "react-native-health-connect"
