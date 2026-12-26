@@ -234,7 +234,26 @@ export default function EditProfileScreen() {
               <Switch value={notifs} onValueChange={toggleNotifs} />
             </View>
 
-            {/* Development builds only: see a real reminder now instead of waiting for the evening. */}
+            {/* Anyone can check that reminders reach them: a real one arrives in 5 seconds. */}
+            {notifs && (
+              <TouchableOpacity
+                style={[st.testBtn, st.testOne, { borderColor: theme.border }]}
+                onPress={async () => {
+                  const ok = await sendTestReminder('daily', tone, name);
+                  if (!ok) {
+                    Alert.alert('Notifications are off', 'Allow notifications for Grittt in Settings to get reminders.', [
+                      { text: 'Not now', style: 'cancel' },
+                      { text: 'Open Settings', onPress: openSystemSettings },
+                    ]);
+                  }
+                }}
+              >
+                <Text style={[st.testText, { color: ink }]}>SEND A TEST NOTIFICATION</Text>
+                <Text style={[st.testSub, { color: ink2 }]}>Arrives in 5 seconds — lock your phone to see it</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Development builds only: the streak alert and what the phone has stored. */}
             {__DEV__ && (
               <View style={st.testRow}>
                 {(['daily', 'streak'] as const).map(kind => (
@@ -291,6 +310,8 @@ const st = StyleSheet.create({
   testRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   testBtn: { flex: 1, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   testText: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.5 },
+  testOne: { flex: 0, marginBottom: 16, paddingVertical: 12 },
+  testSub: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 4 },
   nudgeHint: { fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: -6, marginBottom: 14 },
   topBar:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 14, letterSpacing: 2 },
