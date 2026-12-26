@@ -132,7 +132,6 @@ function Teaser({ data, theme, s, onUpgrade, unlocking }: any) {
         <Pressable style={[s.cta, { marginTop: 18 }, unlocking && { opacity: 0.6 }]} onPress={onUpgrade} disabled={unlocking}>
           <Text style={s.ctaText}>{unlocking ? 'Unlocking…' : 'See who you’re becoming'}</Text>
         </Pressable>
-        <Text style={[s.mono, { marginTop: 10 }]}>DEV: FREE UNLOCK · BILLING LATER</Text>
       </View>
     </View>
   );

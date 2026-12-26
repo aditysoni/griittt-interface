@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.grittt.app",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow Grittt to access your photos to track your food.",
         "NSCameraUsageDescription": "Allow Grittt to use your camera to snap and track food.",
@@ -73,6 +74,7 @@
         }
       ],
       "expo-web-browser",
+      "expo-apple-authentication",
       "expo-font",
       "expo-audio",
       [
