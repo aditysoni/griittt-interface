@@ -239,7 +239,7 @@ export default function EditProfileScreen() {
               <TouchableOpacity
                 style={[st.testBtn, st.testOne, { borderColor: theme.border }]}
                 onPress={async () => {
-                  const ok = await sendTestReminder('daily', tone, name);
+                  const ok = await sendTestReminder('daily', tone, name, user?.avatar_url ?? null);
                   if (!ok) {
                     Alert.alert('Notifications are off', 'Allow notifications for Grittt in Settings to get reminders.', [
                       { text: 'Not now', style: 'cancel' },
@@ -261,7 +261,7 @@ export default function EditProfileScreen() {
                     key={kind}
                     style={[st.testBtn, { borderColor: theme.border }]}
                     onPress={async () => {
-                      const ok = await sendTestReminder(kind, tone, name);
+                      const ok = await sendTestReminder(kind, tone, name, user?.avatar_url ?? null);
                       if (!ok) Alert.alert('No permission', 'Allow notifications for Grittt first.');
                     }}
                   >

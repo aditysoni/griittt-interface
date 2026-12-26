@@ -46,6 +46,7 @@ export function useReminderSync(habits: HabitLike[], ready: boolean) {
       slot: (user.dailyNudgeTime as NudgeSlot | null) ?? null,
       tone: (user.coachingTone as Tone | null) ?? null,
       name: user.name ?? null,
+      avatar: user.avatar_url ?? null,
       loggedToday: habits.some(h => h.done || h.yFailed),
       atRisk: best ? { id: best.id, habit: best.name, streak: best.streak } : null,
       habitReminders: habits.filter(h => timed[h.id]).map(h => ({
