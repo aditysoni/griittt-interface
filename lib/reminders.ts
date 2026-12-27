@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import { lineFor, SCHEDULE_DAYS, streakLine, Tone } from './reminderCopy';
 import { track } from './analytics';
 import { habitReminderLine, type ClockTime } from './habitReminders';
+import { avatarImage, streakImage } from './notifImages';
 
 /**
  * Daily reminders, scheduled on the phone.
@@ -152,6 +153,8 @@ export type ReminderState = {
   slot: NudgeSlot | null;
   tone: Tone | null;
   name: string | null;
+  /** users.avatar_url: a built-in character is shown on daily nudges. */
+  avatar: string | null;
   /** Any habit logged today (done, or a control habit marked either way). */
   loggedToday: boolean;
   /** The build habit with the longest streak that is still open today, if any. */
@@ -193,6 +196,7 @@ export async function syncReminders(s: ReminderState) {
     const slot = SLOT_TIME[s.slot ?? 'evening'];
     // A streak worth protecting turns tonight's reminder into a streak alert.
     const streakToday = !s.loggedToday && s.atRisk && s.atRisk.streak >= 2 ? s.atRisk : null;
+    const [face, flame] = await Promise.all([avatarImage(s.avatar), streakImage()]);
 
     for (const dayAhead of SCHEDULE_DAYS) {
       const when = at(now, dayAhead, slot);
@@ -202,7 +206,10 @@ export async function syncReminders(s: ReminderState) {
       const line = late ? streakLine(tone, streakToday!.habit, streakToday!.streak) : lineFor(dayAhead, when, tone, first);
       await n.scheduleNotificationAsync({
         identifier: `grittt-day-${dayAhead}`,
-        content: { title: line.title, body: line.body, sound: true, data: { url: '/', focus: late ? streakToday!.id : undefined } },
+        content: {
+          title: line.title, body: line.body, sound: true, image: late ? flame : face,
+          data: { url: '/', focus: late ? streakToday!.id : undefined },
+        },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: when, channelId: late ? CHANNEL_STREAK : CHANNEL_DAILY },
       });
     }
@@ -214,7 +221,7 @@ export async function syncReminders(s: ReminderState) {
         const line = streakLine(tone, streakToday.habit, streakToday.streak);
         await n.scheduleNotificationAsync({
           identifier: 'grittt-streak',
-          content: { title: line.title, body: line.body, sound: true, data: { url: '/', focus: streakToday.id } },
+          content: { title: line.title, body: line.body, sound: true, image: flame, data: { url: '/', focus: streakToday.id } },
           trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: when, channelId: CHANNEL_STREAK },
         });
       }
@@ -280,15 +287,18 @@ export function onReminderTap(onOpen: (tap: ReminderTap) => void): () => void {
  * channels and wording as the scheduled ones, so the look and the tap-to-open
  * can be checked without waiting for the evening. Resolves false without permission.
  */
-export async function sendTestReminder(kind: 'daily' | 'streak', tone: Tone | null, name: string | null): Promise<boolean> {
+export async function sendTestReminder(
+  kind: 'daily' | 'streak', tone: Tone | null, name: string | null, avatar: string | null = null,
+): Promise<boolean> {
   const n = N();
   if (!n || !(await askPermission())) return false;
   const t: Tone = tone ?? 'bal';
   const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
   const line = kind === 'streak' ? streakLine(t, 'Go to the gym', 12) : lineFor(0, new Date(), t, first);
+  const image = kind === 'streak' ? await streakImage() : await avatarImage(avatar);
   await n.scheduleNotificationAsync({
     identifier: `grittt-test-${kind}`,
-    content: { title: line.title, body: line.body, sound: true, data: { url: '/', test: true } },
+    content: { title: line.title, body: line.body, sound: true, image, data: { url: '/', test: true } },
     trigger: {
       type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5,
       channelId: kind === 'streak' ? CHANNEL_STREAK : CHANNEL_DAILY,

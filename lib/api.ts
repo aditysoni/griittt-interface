@@ -1166,3 +1166,61 @@ export const invites = {
   news: (token: string) => request<BuddyNews[]>('/nudges', {}, token),
   seen: (token: string, ids: string[]) => request<null>('/nudges/seen', { method: 'POST', body: JSON.stringify({ ids }) }, token),
 };
+
+// ── Fit plan (server src/fitplan) ───────────────────────────────────────────
+
+export type FitGoal = 'lose' | 'muscle' | 'both' | 'fit';
+export type FitJoint = 'knees' | 'back' | 'shoulders';
+export type FitProfile = {
+  goal: FitGoal;
+  sex: 'male' | 'female' | 'unsaid';
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  targetKg: number | null;
+  activity: 'desk' | 'feet' | 'physical';
+  injuries: FitJoint[];
+  experience: 'never' | 'past' | 'regular';
+  place: 'gym' | 'home' | 'home_db';
+  /** 0 = Monday … 6 = Sunday. */
+  days: number[];
+  minutes: 20 | 30 | 45 | 60;
+  time: 'morning' | 'evening';
+  diet: 'veg' | 'egg' | 'nonveg' | 'vegan';
+  blocker: 'time' | 'motivation' | 'know_how' | 'cravings';
+};
+export type FitMove = {
+  id: string; name: string; sets: number;
+  reps: string | null; seconds: number | null; restSec: number; tip: string;
+};
+export type FitWorkout = { key: string; title: string; focus: string; minutes: number; warmup: FitMove; moves: FitMove[] };
+export type FitPlanData = {
+  version: 1;
+  calories: number; protein: number; fat: number; carbs: number;
+  maintenance: number; calorieNote: string;
+  weeks: number; goalWeeks: number; kgPerWeek: number | null; milestone: string;
+  /** Monday … Sunday: a workout key or 'rest'. */
+  week: string[];
+  workouts: FitWorkout[];
+  restDay: { steps: number; stretchMin: number };
+  proteinFoods: string[];
+  why: string[];
+  support: string;
+};
+export type FitPlanState = {
+  profile: FitProfile;
+  plan: FitPlanData;
+  startDate: string;
+  done: { date: string; key: string }[];
+};
+
+export const fitplan = {
+  get: (token: string) => request<FitPlanState | null>('/fitplan', {}, token),
+  preview: (token: string, profile: FitProfile) =>
+    request<{ plan: FitPlanData }>('/fitplan/preview', { method: 'POST', body: JSON.stringify(profile) }, token),
+  save: (token: string, profile: FitProfile) =>
+    request<FitPlanState>('/fitplan', { method: 'PUT', body: JSON.stringify({ profile, startDate: today() }) }, token),
+  complete: (token: string, key: string) =>
+    request<FitPlanState>('/fitplan/sessions', { method: 'POST', body: JSON.stringify({ date: today(), key }) }, token),
+  stop: (token: string) => request<{ ok: true }>('/fitplan', { method: 'DELETE' }, token),
+};

@@ -59,8 +59,11 @@ const HABIT_ICON: Record<string, string> = {
 };
 
 export default function FirstWinScreen() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
+  // Picked STRENGTH or FUEL in onboarding: their "one thing" is getting in shape,
+  // so the plan is the fitness plan, not the general one.
+  const fitFirst = user?.priorityMode === 'phys' || user?.priorityMode === 'fuel';
 
   const [loading, setLoading] = useState(true);
   const [list, setList] = useState<Task[]>([]);
@@ -72,9 +75,9 @@ export default function FirstWinScreen() {
   // The launch focus: one thing the user wants to fix, turned into a plan. Home goes
   // underneath first, so backing out of plan creation lands on the dashboard.
   const startPlan = () => {
-    track('plan_intake_started', { source: 'first_win' });
+    if (!fitFirst) track('plan_intake_started', { source: 'first_win' });
     router.replace('/(tabs)');
-    setTimeout(() => router.push('/plan/new' as any), 0);
+    setTimeout(() => router.push((fitFirst ? '/fit/setup?from=onboarding' : '/plan/new') as any), 0);
   };
 
   useEffect(() => {
@@ -127,9 +130,11 @@ export default function FirstWinScreen() {
       <SafeAreaView style={s.center}>
         <Text style={s.kicker}>DAY 1</Text>
         <Text style={s.emptyTitle}>You're in.</Text>
-        <Text style={s.sub}>What's one thing you want to fix? Hair fall, sleep, skin, a habit you keep breaking — we'll turn it into 3 small daily actions.</Text>
+        <Text style={s.sub}>{fitFirst
+          ? 'Two minutes of questions and we build your workouts and food around your body, your days and where you train.'
+          : "What's one thing you want to fix? Hair fall, sleep, skin, a habit you keep breaking — we'll turn it into 3 small daily actions."}</Text>
         <Pressable style={s.cta} onPress={startPlan}>
-          <Text style={s.ctaText}>BUILD MY PLAN  →</Text>
+          <Text style={s.ctaText}>{fitFirst ? 'GET MY FITNESS PLAN  →' : 'BUILD MY PLAN  →'}</Text>
         </Pressable>
         <Pressable onPress={enterApp} hitSlop={10}>
           <Text style={s.secondary}>Just take me in</Text>
@@ -191,9 +196,9 @@ export default function FirstWinScreen() {
             <Text style={s.streakText}>🔥 Streak started</Text>
             {score != null && <Text style={s.scoreText}>+{score} today</Text>}
           </View>
-          <Text style={s.nextQ}>Got one thing you really want to fix?</Text>
+          <Text style={s.nextQ}>{fitFirst ? 'Now, your fitness plan.' : 'Got one thing you really want to fix?'}</Text>
           <Pressable style={s.cta} onPress={startPlan}>
-            <Text style={s.ctaText}>BUILD MY PLAN  →</Text>
+            <Text style={s.ctaText}>{fitFirst ? 'GET MY FITNESS PLAN  →' : 'BUILD MY PLAN  →'}</Text>
           </Pressable>
           <Pressable onPress={enterApp} hitSlop={10}>
             <Text style={s.secondary}>Enter Grittt</Text>
