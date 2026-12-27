@@ -24,6 +24,8 @@ import { clockLabel, useHabitReminders } from '../../lib/habitReminders';
 import { BuddyNewsBanner } from '../../components/challenges/BuddyNewsBanner';
 import { PlanHomeCard } from '../../components/plans/PlanHomeCard';
 import { useOpenPlan } from '../../components/plans/useOpenPlan';
+import { FitPlanHomeCard } from '../../components/fitplan/FitPlanHomeCard';
+import { useFitPlan } from '../../lib/useFitPlan';
 import { artFor } from '../../components/plans/planArt';
 import { planEvents } from '../../lib/planEvents';
 import { usePlanHabitsMixed } from '../../lib/planPrefs';
@@ -397,6 +399,7 @@ export default function HabitsScreen() {
   const visibleHabits = isControl ? controlHabits : buildHabits;
   // Plan habits: their own section by default, or mixed in (with a tag) if the user chose that.
   const openPlan = useOpenPlan();
+  const fit = useFitPlan();
   // Voice ships in the build but is switched on remotely (PostHog flag 'voice-checkin'),
   // so it can roll out gradually and be turned off without an app update.
   // Development builds always show it, for testing.
@@ -509,6 +512,7 @@ export default function HabitsScreen() {
         <BuddyNewsBanner theme={theme} />
         <ReminderPrompt theme={theme} onEnabled={resyncReminders} />
 
+        <FitPlanHomeCard theme={theme} state={fit.state} today={fit.today} />
         <PlanHomeCard theme={theme} plan={openPlan} />
 
         {/* ── The Mirror entry card ── */}
