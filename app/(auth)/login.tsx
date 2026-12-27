@@ -9,10 +9,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   TextInput,
   View,
 } from 'react-native';
 import { Link } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useTheme, AppTheme } from '../../components/ThemeContext';
 import { PasswordInput } from '../../components/PasswordInput';
@@ -40,17 +42,20 @@ function Logomark() {
 
 const logoStyles = StyleSheet.create({
   tile: {
-    width: 78, height: 78, borderRadius: 22,
+    width: 64, height: 64, borderRadius: 18,
     backgroundColor: LOGO_CREAM,
     alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden',
   },
-  glyph: { width: 48, height: 48 },
+  glyph: { width: 40, height: 40 },
 });
 
 export default function LoginScreen() {
   const { theme } = useTheme();
   const s = React.useMemo(() => makeStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();
+  // Small phones (SE, mini): a tighter brand block so the whole screen still fits.
+  const compact = useWindowDimensions().height < 760;
 
   const { login, loginWithGoogle, loginWithApple } = useAuth();
   const [email, setEmail] = useState('');
@@ -157,122 +162,115 @@ export default function LoginScreen() {
     }
   }
 
+  // Fits one screen. It only scrolls when it can't fit: keyboard open, or a small phone.
+  const [boxH, setBoxH] = useState(0);
+  const [contentH, setContentH] = useState(0);
+  const canScroll = boxH > 0 && contentH > boxH + 1;
+
   return (
     <DarkBackground>
-      <KeyboardAvoider
-        style={s.flex}>
-        <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
-          {/* ── Hero ── */}
+      <KeyboardAvoider style={s.flex}>
+        <ScrollView
+          style={s.flex}
+          contentContainerStyle={[s.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16 }]}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={canScroll}
+          bounces={canScroll}
+          showsVerticalScrollIndicator={false}
+          onLayout={e => setBoxH(e.nativeEvent.layout.height)}
+          onContentSizeChange={(_, h) => setContentH(h)}
+        >
+          {/* ── Brand ── */}
           <Animated.View style={[s.hero, enter(0)]}>
-            <View style={s.markWrap}>
+            <View style={[s.markWrap, compact && { height: 64, marginBottom: 6 }]}>
               <Animated.View
                 pointerEvents="none"
                 style={[
                   s.glow,
                   {
-                    opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.32] }),
-                    transform: [
-                      { scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.2] }) },
-                    ],
+                    opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.14, 0.3] }),
+                    transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.15] }) }],
                   },
                 ]}
               />
-              <Animated.View
-                style={{
-                  transform: [
-                    { translateY: glow.interpolate({ inputRange: [0, 1], outputRange: [0, -5] }) },
-                  ],
-                }}
-              >
+              <Animated.View style={{ transform: [{ translateY: glow.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }] }}>
                 <Logomark />
               </Animated.View>
             </View>
-
-            <Text style={s.logo}>
+            <Text style={[s.logo, compact && { fontSize: 34, lineHeight: 40 }]}>
               GRITT<Text style={s.logoAccent}>T</Text>
             </Text>
-            <Text style={s.kicker}>DISCIPLINE · IDENTITY · MOMENTUM</Text>
-            <Text style={s.tagline}>Build habits. Build identity.</Text>
+            {!compact && <Text style={s.kicker}>DISCIPLINE · IDENTITY · MOMENTUM</Text>}
           </Animated.View>
 
-          {/* ── Title ── */}
-          <Animated.View style={enter(1)}>
-            <Text style={s.title}>Welcome back</Text>
-            <Text style={s.subtitle}>Pick up where your streak left off.</Text>
-          </Animated.View>
+          {/* ── Sign in ── */}
+          <View style={s.main}>
+            <Animated.View style={enter(1)}>
+              <Text style={s.title}>Welcome back</Text>
+              <Text style={s.subtitle}>Pick up where your streak left off.</Text>
+            </Animated.View>
 
-          {/* ── Credentials ── */}
-          <Animated.View style={[s.form, enter(2)]}>
-            <View style={s.inputGroup}>
-              <Text style={s.label}>EMAIL</Text>
+            <Animated.View style={[s.form, enter(2)]}>
               <TextInput
                 style={[s.input, focused === 'email' && s.inputFocused]}
                 value={email}
                 onChangeText={setEmail}
                 onFocus={() => setFocused('email')}
                 onBlur={() => setFocused(null)}
-                placeholder="you@example.com"
+                placeholder="Email"
                 placeholderTextColor={theme.textTertiary}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoComplete="email"
+                textContentType="emailAddress"
                 returnKeyType="next"
+                accessibilityLabel="Email"
               />
-            </View>
-
-            <View style={s.inputGroup}>
-              <Text style={s.label}>PASSWORD</Text>
               <PasswordInput
                 style={[s.input, focused === 'password' && s.inputFocused]}
                 value={password}
                 onChangeText={setPassword}
                 onFocus={() => setFocused('password')}
                 onBlur={() => setFocused(null)}
-                placeholder="••••••••"
+                placeholder="Password"
                 placeholderTextColor={theme.textTertiary}
                 iconColor={theme.textTertiary}
                 returnKeyType="done"
                 onSubmitEditing={handleLogin}
+                accessibilityLabel="Password"
               />
-            </View>
-
-            <Animated.View style={{ transform: [{ scale: btnScale }], marginTop: 4 }}>
-              <Pressable
-                onPress={handleLogin}
-                onPressIn={pressIn}
-                onPressOut={pressOut}
-                disabled={loading}
-                style={[s.btn, loading && s.btnDisabled]}
-              >
-                <Text style={s.btnText}>{loading ? 'Signing in…' : 'Sign In'}</Text>
-              </Pressable>
-            </Animated.View>
-          </Animated.View>
-
-          {/* ── Alternatives ── */}
-          <Animated.View style={[s.altGroup, enter(3)]}>
-            <View style={s.divider}>
-              <View style={s.dividerLine} />
-              <Text style={s.dividerText}>OR</Text>
-              <View style={s.dividerLine} />
-            </View>
-
-            {/* Renders only on iOS (App Store rule 4.8); nothing on Android. */}
-            <AppleSignInButton onPress={handleApple} loading={appleLoading} type="SIGN_IN" isDark={theme.isDark} />
-            <GoogleSignInButton onPress={handleGoogle} loading={googleLoading} label="Sign in with Google" />
-
-            <View style={s.footer}>
-              <Text style={s.footerText}>Don't have an account? </Text>
-              <Link href="/(auth)/signup" asChild>
-                <Pressable hitSlop={8}>
-                  <Text style={s.footerLink}>Sign up</Text>
+              <Animated.View style={{ transform: [{ scale: btnScale }], marginTop: 2 }}>
+                <Pressable
+                  onPress={handleLogin}
+                  onPressIn={pressIn}
+                  onPressOut={pressOut}
+                  disabled={loading}
+                  style={[s.btn, loading && s.btnDisabled]}
+                >
+                  <Text style={s.btnText}>{loading ? 'Signing in…' : 'Sign In'}</Text>
                 </Pressable>
-              </Link>
-            </View>
+              </Animated.View>
+            </Animated.View>
 
+            <Animated.View style={[s.altGroup, enter(3)]}>
+              <View style={s.divider}>
+                <View style={s.dividerLine} />
+                <Text style={s.dividerText}>OR</Text>
+                <View style={s.dividerLine} />
+              </View>
+              {/* Renders only on iOS (App Store rule 4.8); nothing on Android. */}
+              <AppleSignInButton onPress={handleApple} loading={appleLoading} type="SIGN_IN" isDark={theme.isDark} />
+              <GoogleSignInButton onPress={handleGoogle} loading={googleLoading} label="Sign in with Google" />
+            </Animated.View>
+          </View>
+
+          {/* ── New here ── one way in: onboarding creates the account at the end. */}
+          <Animated.View style={enter(3)}>
             <Link href={'/(auth)/onboarding' as any} asChild>
-              <Pressable style={s.getStartedBtn}>
-                <Text style={s.getStartedText}>New to Grittt? Get started →</Text>
+              <Pressable style={({ pressed }) => [s.getStartedBtn, pressed && { opacity: 0.7 }]} hitSlop={6}>
+                <Text style={s.getStartedText}>
+                  New to Grittt? <Text style={s.getStartedStrong}>Create an account →</Text>
+                </Text>
               </Pressable>
             </Link>
           </Animated.View>
@@ -287,26 +285,25 @@ function makeStyles(t: AppTheme) {
     flex: { flex: 1 },
     container: {
       flexGrow: 1,
-      justifyContent: 'center',
-      paddingHorizontal: 26,
-      paddingTop: 72,
-      paddingBottom: 40,
-      gap: 26,
+      paddingHorizontal: 24,
+      gap: 20,
     },
 
-    // Hero
-    hero: { alignItems: 'center', marginBottom: 8 },
-    markWrap: { alignItems: 'center', justifyContent: 'center', height: 92, marginBottom: 18 },
+    // Brand
+    // Takes the free space above the form and centres the brand in it.
+    hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: 120 },
+    markWrap: { alignItems: 'center', justifyContent: 'center', height: 76, width: 160, marginBottom: 10 },
     glow: {
       position: 'absolute',
-      width: 200,
-      height: 200,
-      borderRadius: 100,
+      width: 116,
+      height: 116,
+      borderRadius: 58,
       backgroundColor: t.accent,
     },
     logo: {
       fontFamily: 'BricolageGrotesque_800ExtraBold',
-      fontSize: 56,
+      fontSize: 40,
+      lineHeight: 46,
       color: t.text,
       letterSpacing: 1,
     },
@@ -314,35 +311,28 @@ function makeStyles(t: AppTheme) {
     kicker: {
       fontFamily: 'SpaceGrotesk_600SemiBold',
       color: t.textTertiary,
-      fontSize: 10.5,
-      letterSpacing: 2.6,
-      marginTop: 14,
+      fontSize: 10,
+      letterSpacing: 2.4,
+      marginTop: 6,
     },
-    tagline: {
-      fontFamily: 'Inter_500Medium',
-      color: t.textSecondary,
-      fontSize: 14.5,
-      marginTop: 10,
-      letterSpacing: 0.3,
-    },
+    main: { gap: 18 },
 
     // Title
     title: {
       fontFamily: 'BricolageGrotesque_700Bold',
-      fontSize: 31,
+      fontSize: 28,
       color: t.text,
       letterSpacing: -0.4,
     },
     subtitle: {
       fontFamily: 'Inter_400Regular',
-      fontSize: 14.5,
+      fontSize: 14,
       color: t.textSecondary,
-      marginTop: 6,
+      marginTop: 4,
     },
 
     // Form
-    form: { gap: 16 },
-    inputGroup: { gap: 8 },
+    form: { gap: 12 },
     label: {
       fontFamily: 'Inter_700Bold',
       color: t.textTertiary,
@@ -355,7 +345,7 @@ function makeStyles(t: AppTheme) {
       borderColor: t.border,
       borderRadius: 14,
       paddingHorizontal: 16,
-      paddingVertical: 15,
+      paddingVertical: 14,
       color: t.text,
       fontSize: 16,
       fontFamily: 'Inter_500Medium',
@@ -367,7 +357,7 @@ function makeStyles(t: AppTheme) {
     btn: {
       backgroundColor: t.accent,
       borderRadius: 14,
-      paddingVertical: 17,
+      paddingVertical: 16,
       alignItems: 'center',
       justifyContent: 'center',
       shadowColor: t.accent,
@@ -385,7 +375,7 @@ function makeStyles(t: AppTheme) {
     },
 
     // Alternatives
-    altGroup: { gap: 18 },
+    altGroup: { gap: 12 },
     divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     dividerLine: { flex: 1, height: 1, backgroundColor: t.border },
     dividerText: {
@@ -394,21 +384,8 @@ function makeStyles(t: AppTheme) {
       fontSize: 11,
       letterSpacing: 1.5,
     },
-    footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-    footerText: { fontFamily: 'Inter_400Regular', color: t.textSecondary, fontSize: 14 },
-    footerLink: { fontFamily: 'Inter_700Bold', color: t.text, fontSize: 14 },
-    getStartedBtn: {
-      alignItems: 'center',
-      paddingVertical: 15,
-      borderWidth: 1.5,
-      borderColor: t.borderStrong,
-      borderRadius: 14,
-    },
-    getStartedText: {
-      fontFamily: 'Inter_700Bold',
-      color: t.text,
-      fontSize: 14,
-      letterSpacing: 0.2,
-    },
+    getStartedBtn: { alignItems: 'center', paddingVertical: 10 },
+    getStartedText: { fontFamily: 'Inter_500Medium', color: t.textSecondary, fontSize: 14.5 },
+    getStartedStrong: { fontFamily: 'Inter_800ExtraBold', color: t.text },
   });
 }
